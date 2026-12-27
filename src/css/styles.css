@@ -200,3 +200,69 @@
   font-weight: 700 !important;
   box-shadow: 0 2px 8px -2px rgba(13, 148, 136, 0.25) !important;
 }
+
+/* Token Heatmap & Click-to-Scroll Highlight (v3.0) */
+.heatmap-seg {
+  height: 100%;
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.heatmap-seg:hover {
+  opacity: 0.85;
+  transform: scaleY(1.15);
+}
+
+@keyframes pulseHighlight {
+  0% { box-shadow: 0 0 0 0 rgba(13, 148, 136, 0.55); border-color: #0D9488; }
+  70% { box-shadow: 0 0 0 10px rgba(13, 148, 136, 0); border-color: #0D9488; }
+  100% { box-shadow: 0 0 0 0 rgba(13, 148, 136, 0); }
+}
+
+.heatmap-pulse {
+  animation: pulseHighlight 1.2s ease-out;
+}
+
+/* 3-Step Mini Stepper & Goal Chips (v3.0 UX) */
+.step-pill {
+  background-color: #FBF9F6;
+  border-color: #EAE2D8;
+  color: #6B7280;
+}
+
+.step-pill.step-active {
+  background-color: #FFFFFF;
+  border-color: #111827;
+  color: #111827;
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.08);
+}
+
+.step-pill.step-done {
+  background-color: #F0FDFA;
+  border-color: #99F6E4;
+  color: #0F766E;
+}
+
+.goal-chip {
+  background-color: #FBF9F6;
+  border-color: #EAE2D8;
+}
+
+.goal-chip:hover {
+  background-color: #FFFFFF;
+  border-color: #0D9488;
+}
+
+.goal-chip.active-goal {
+  background-color: #F0FDFA;
+  border-color: #0D9488;
+  box-shadow: 0 4px 14px -4px rgba(13, 148, 136, 0.25);
+}
+
+.preset-mode-card.active-preset-card {
+  background-color: #FFFFFF !important;
+  box-shadow: 0 2px 10px -2px rgba(0, 0, 0, 0.06);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+

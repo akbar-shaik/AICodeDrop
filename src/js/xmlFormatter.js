@@ -7,7 +7,6 @@
  * dynamic CDATA escaping, and duplicate file referencing.
  */
 
-import { escapeCData as safeEscapeCData } from './xmlFormatter.js';
 import { analyzeFile, computeFilePriorityScore, buildArchitectureMap } from './analyzer.js';
 
 /**
@@ -132,7 +131,9 @@ export const CONTEXT_GUIDE_TEXT = `HOW TO READ THIS REPOSITORY CONTEXT:
 2. Files with mode="full" or mode="compressed" contain complete working code.
 3. Files with mode="skeleton" have function implementations replaced with "/* implementation omitted */" to conserve token budget—DO NOT treat them as unimplemented stubs or rewrite them unless requested.
 4. Files with mode="duplicate" have identical content to the file indicated in duplicate_of.
-5. All file paths are relative to the repository root.`;
+5. <recent_changes> (when present) contains the active git diff/PR patch—prioritize inspecting those changes and their dependencies.
+6. <attachments> (when present) contains extracted text from user-provided images (OCR) or PDF documents (specs, logs, screenshots).
+7. All file paths are relative to the repository root.`;
 
 /**
  * Assembles the full project context into XML format
@@ -146,6 +147,7 @@ export const CONTEXT_GUIDE_TEXT = `HOW TO READ THIS REPOSITORY CONTEXT:
  * @param {string} params.userPrompt
  * @param {Array<Object>} params.files - Array of file objects
  * @param {Map<string, string>} [params.manifestMap]
+ * @param {Object} [params.recentDiff] - Optional { raw, additions, deletions }
  * @returns {string} XML context string
  */
 export function buildXmlContext({
@@ -156,10 +158,15 @@ export function buildXmlContext({
   userInstructions = '',
   userPrompt = '',
   files = [],
-  manifestMap = new Map()
+  manifestMap = new Map(),
+  recentDiff = null
 }) {
-  // Analyze files to extract roles, imports, exports
-  const fileAnalyses = files.map(f => {
+  // Separate multimodal attachments from code files
+  const attachmentFiles = files.filter(f => f.isAttachment);
+  const codeFiles = files.filter(f => !f.isAttachment);
+
+  // Analyze code files to extract roles, imports, exports
+  const fileAnalyses = codeFiles.map(f => {
     const analysis = analyzeFile(f.path, f.content || '');
     return {
       ...f,
@@ -203,6 +210,30 @@ export function buildXmlContext({
   xml += `  <architecture_map>\n`;
   xml += `<![CDATA[\n${escapeCData(archMapText)}\n]]>\n`;
   xml += `  </architecture_map>\n\n`;
+
+  // 2b. Recent Changes / Active Git Diff (v3.0)
+  if (recentDiff && recentDiff.raw && recentDiff.raw.trim()) {
+    const adds = Number.isFinite(recentDiff.additions) ? recentDiff.additions : 0;
+    const dels = Number.isFinite(recentDiff.deletions) ? recentDiff.deletions : 0;
+    xml += `  <recent_changes additions="${adds}" deletions="${dels}">\n`;
+    xml += `<![CDATA[\n${escapeCData(recentDiff.raw)}\n]]>\n`;
+    xml += `  </recent_changes>\n\n`;
+  }
+
+  // 2c. Multimodal Attachments (OCR Screenshots & PDF Docs) (v3.0)
+  if (attachmentFiles.length > 0) {
+    xml += `  <attachments count="${attachmentFiles.length}">\n`;
+    attachmentFiles.forEach(att => {
+      const meta = att.attachmentMeta || {};
+      const typeAttr = ` type="${escapeXml(meta.sourceType || 'attachment')}"`;
+      const confAttr = meta.confidence !== undefined ? ` confidence="${escapeXml(meta.confidence + '%')}"` : '';
+      const pagesAttr = meta.pages !== undefined ? ` pages="${escapeXml(String(meta.pages))}"` : '';
+      xml += `    <attachment path="${escapeXml(att.path)}"${typeAttr}${confAttr}${pagesAttr} tokens="${att.tokens || 0}">\n`;
+      xml += `<![CDATA[\n${escapeCData(att.content || '')}\n]]>\n`;
+      xml += `    </attachment>\n`;
+    });
+    xml += `  </attachments>\n\n`;
+  }
 
   // 3. Manifests block
   xml += `  <manifests>\n`;

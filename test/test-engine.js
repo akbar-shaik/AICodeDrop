@@ -45,6 +45,28 @@ import {
 } from '../src/js/analyzer.js';
 
 import {
+  isOcrSupportedFile,
+  normalizeExtractedText
+} from '../src/js/ocrEngine.js';
+
+import {
+  parseGitHubUrl
+} from '../src/js/remoteIngestion.js';
+
+import {
+  scoreFilePriority,
+  autoFitToBudget,
+  buildDependencyGraph,
+  computeBlastRadius,
+  splitContextIntoChunks
+} from '../src/js/budgeter.js';
+
+import {
+  parseUnifiedDiff,
+  matchDiffFilesToWorkspace
+} from '../src/js/diffContext.js';
+
+import {
   estimateTokensSync,
   getBudgetStatus,
   calculateContextOverhead,
@@ -706,6 +728,164 @@ test('autoFillPlaceholdersFromRepo extracts repository context into placeholders
   assert.strictEqual(filled['REPOSITORY NAME'], 'AICodeDrop');
   assert.strictEqual(filled['STACK'], 'Vanilla ES6 / Netlify Serverless SPA');
   assert.ok(filled['TARGET FILES'].includes('src/js/app.js'));
+});
+
+// ==========================================
+// 9. v3.0 Multimodal, Remote, Budget & Diff
+// ==========================================
+console.log('\n--- 9. v3.0 OCR, Remote Ingestion, Budgeter & Git Diff ---');
+
+test('isOcrSupportedFile detects images and PDFs accurately', () => {
+  assert.strictEqual(isOcrSupportedFile('screenshot.PNG'), true);
+  assert.strictEqual(isOcrSupportedFile('error.jpg'), true);
+  assert.strictEqual(isOcrSupportedFile('ui.webp'), true);
+  assert.strictEqual(isOcrSupportedFile('anim.gif'), true);
+  assert.strictEqual(isOcrSupportedFile('spec.pdf'), true);
+  assert.strictEqual(isOcrSupportedFile('app.js'), false);
+  assert.strictEqual(isOcrSupportedFile('README'), false);
+});
+
+test('normalizeExtractedText cleans ligatures, trailing spaces, and blank lines', () => {
+  const raw = 'Con\uFB01g \uFB02ow  \r\n\r\n\r\n\r\nLine two\t\n';
+  const cleaned = normalizeExtractedText(raw);
+  assert.strictEqual(cleaned, 'Config flow\n\nLine two');
+});
+
+test('parseGitHubUrl parses standard repository URLs', () => {
+  const res = parseGitHubUrl('https://github.com/akbar-shaik/AICodeDrop.git');
+  assert.deepStrictEqual(res, { owner: 'akbar-shaik', repo: 'AICodeDrop', branch: null, subpath: '' });
+});
+
+test('parseGitHubUrl parses branch and subpath URLs', () => {
+  const res = parseGitHubUrl('https://github.com/akbar-shaik/AICodeDrop/tree/main/src/js/');
+  assert.deepStrictEqual(res, { owner: 'akbar-shaik', repo: 'AICodeDrop', branch: 'main', subpath: 'src/js' });
+});
+
+test('parseGitHubUrl supports owner/repo shorthand and rejects invalid URLs', () => {
+  assert.deepStrictEqual(
+    parseGitHubUrl('facebook/react'),
+    { owner: 'facebook', repo: 'react', branch: null, subpath: '' }
+  );
+  assert.strictEqual(parseGitHubUrl('https://gitlab.com/org/repo'), null);
+  assert.strictEqual(parseGitHubUrl('not-a-repo'), null);
+});
+
+test('scoreFilePriority protects pinned, diff, and attachment files', () => {
+  assert.strictEqual(scoreFilePriority({ path: 'test/a.test.js', pinned: true }), Infinity);
+  const diffScore = scoreFilePriority({ path: 'src/util.js', inDiff: true });
+  const attScore = scoreFilePriority({ path: 'docs/spec.pdf', isAttachment: true });
+  const testScore = scoreFilePriority({ path: 'test/foo.test.js' });
+  assert.ok(diffScore > attScore);
+  assert.ok(attScore > testScore);
+});
+
+test('autoFitToBudget preserves pinned files and downgrades unpinned files', () => {
+  const files = [
+    { path: 'src/app.js', selected: true, pinned: true, mode: 'Full', tokensFull: 10000, tokensMin: 7000, tokensSkel: 2000 },
+    { path: 'test/a.test.js', selected: true, pinned: false, mode: 'Full', tokensFull: 10000, tokensMin: 7000, tokensSkel: 2000 },
+    { path: 'src/helper.js', selected: true, pinned: false, mode: 'Full', tokensFull: 10000, tokensMin: 7000, tokensSkel: 2000 }
+  ];
+  const res = autoFitToBudget(files, { targetTokens: 18000, overheadTokens: 1000 });
+  assert.strictEqual(res.plan.get('src/app.js').mode, 'Full');
+  assert.strictEqual(res.plan.get('test/a.test.js').mode, 'Skel');
+  assert.ok(res.fitsBudget);
+  assert.ok(res.estimatedTokens <= 18000);
+  assert.ok(res.downgradedCount >= 2);
+});
+
+test('buildDependencyGraph resolves local imports bidirectionally', () => {
+  const graph = buildDependencyGraph([
+    { path: 'src/app.js', imports: ['./a.js', 'external-pkg'] },
+    { path: 'src/a.js', imports: ['./b'] },
+    { path: 'src/b.js', imports: [] }
+  ]);
+  assert.deepStrictEqual(graph['src/app.js'].imports, ['src/a.js']);
+  assert.deepStrictEqual(graph['src/a.js'].importedBy, ['src/app.js']);
+  assert.deepStrictEqual(graph['src/a.js'].imports, ['src/b.js']);
+  assert.deepStrictEqual(graph['src/b.js'].importedBy, ['src/a.js']);
+});
+
+test('computeBlastRadius traverses 1-hop and 2-hop neighbors', () => {
+  const graph = {
+    'src/app.js': { imports: ['src/a.js'], importedBy: [] },
+    'src/a.js': { imports: ['src/b.js'], importedBy: ['src/app.js'] },
+    'src/b.js': { imports: ['src/c.js'], importedBy: ['src/a.js'] },
+    'src/c.js': { imports: [], importedBy: ['src/b.js'] }
+  };
+  const hop1 = computeBlastRadius('src/a.js', graph, 1);
+  assert.ok(hop1.has('src/a.js'));
+  assert.ok(hop1.has('src/app.js'));
+  assert.ok(hop1.has('src/b.js'));
+  assert.strictEqual(hop1.has('src/c.js'), false);
+
+  const hop2 = computeBlastRadius('src/a.js', graph, 2);
+  assert.ok(hop2.has('src/c.js'));
+});
+
+test('splitContextIntoChunks returns single chunk when small and wraps multi-chunks', () => {
+  const small = splitContextIntoChunks('<file path="a.js">ok</file>', 1000);
+  assert.strictEqual(small.length, 1);
+  assert.strictEqual(small[0].total, 1);
+
+  const f1 = `<file path="a.js">${'x'.repeat(80)}</file>\n`;
+  const f2 = `<file path="b.js">${'y'.repeat(80)}</file>\n`;
+  const multi = splitContextIntoChunks(f1 + f2, 120);
+  assert.strictEqual(multi.length, 2);
+  assert.ok(multi[0].content.includes('<codebase_part index="1" total="2">'));
+  assert.ok(multi[0].content.includes('Ready for Part 2'));
+  assert.ok(multi[1].content.includes('FINAL'));
+});
+
+test('parseUnifiedDiff extracts changed paths and line stats', () => {
+  const diff = [
+    'diff --git a/src/js/app.js b/src/js/app.js',
+    '--- a/src/js/app.js',
+    '+++ b/src/js/app.js',
+    '@@ -1,2 +1,3 @@',
+    '-const old = 1;',
+    '+const next = 2;',
+    '+const extra = 3;'
+  ].join('\n');
+  const parsed = parseUnifiedDiff(diff);
+  assert.deepStrictEqual(parsed.files, ['src/js/app.js']);
+  assert.strictEqual(parsed.additions, 2);
+  assert.strictEqual(parsed.deletions, 1);
+});
+
+test('matchDiffFilesToWorkspace matches relative and nested workspace paths', () => {
+  const matched = matchDiffFilesToWorkspace(
+    ['src/js/scanner.js', 'missing.js'],
+    [{ path: 'AICodeDrop/src/js/scanner.js' }, { path: 'src/js/app.js' }]
+  );
+  assert.strictEqual(matched.size, 1);
+  assert.ok(matched.has('AICodeDrop/src/js/scanner.js'));
+});
+
+test('buildXmlContext renders attachments and recent_changes with safe CDATA escaping', () => {
+  const xml = buildXmlContext({
+    repositoryName: 'AICodeDrop',
+    totalTokens: 500,
+    files: [
+      { path: 'src/app.js', content: 'export const x = 1;', mode: 'full', tokens: 20 },
+      {
+        path: 'attachments/err.png',
+        content: 'Error with ' + ']]' + '> inside OCR',
+        mode: 'full',
+        tokens: 15,
+        isAttachment: true,
+        attachmentMeta: { sourceType: 'ocr_image', confidence: 94 }
+      }
+    ],
+    recentDiff: {
+      raw: 'diff --git a/src/app.js b/src/app.js\n+line ' + ']]' + '>',
+      additions: 1,
+      deletions: 0
+    }
+  });
+  assert.ok(xml.includes('<attachments count="1">'));
+  assert.ok(xml.includes('type="ocr_image" confidence="94%"'));
+  assert.ok(xml.includes('<recent_changes additions="1" deletions="0">'));
+  assert.ok(xml.includes(']]]]' + '><' + '![CDATA[>'));
 });
 
 console.log(`\n==========================================`);

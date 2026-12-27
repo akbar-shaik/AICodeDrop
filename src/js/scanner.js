@@ -2,6 +2,8 @@
  * scanner.js - Directory Ingestion, .gitignore Parser, Token Sink Purge, Secret Sanitizer & Content Deduplication
  */
 
+import { isOcrSupportedFile } from './ocrEngine.js';
+
 // Zero-Value Token Sinks: Lockfiles and Minified code
 export const BLOCKLISTED_FILES = new Set([
   'package-lock.json',
@@ -279,8 +281,11 @@ export function isEligibleFile(fileName) {
  * Traverses a FileSystemEntry hierarchy (drag and drop)
  * Supports multiple dropped folders/files and nested .gitignore files.
  */
-export async function scanFileSystemEntries(items, onProgress) {
+export async function scanFileSystemEntries(items, onProgress, options = {}) {
+  const { includeAttachments = true, includeZip = true } = options;
   const filesMap = new Map(); // relativePath -> File
+  const attachmentFilesMap = new Map(); // relativePath -> File (images/PDFs for OCR)
+  const zipFiles = []; // File[] (.zip archives)
   const gitignoreManager = new GitignoreManager();
   let rootFolderName = 'project';
   let primaryGitignoreContent = null;
@@ -353,6 +358,37 @@ export async function scanFileSystemEntries(items, onProgress) {
       }
     } else if (entry.isFile) {
       const relPath = currentPath + entry.name;
+      const lowerName = entry.name.toLowerCase();
+
+      if (includeZip && lowerName.endsWith('.zip')) {
+        try {
+          const file = await new Promise((res, rej) => entry.file(res, rej));
+          zipFiles.push(file);
+          if (onProgress) onProgress({ type: 'zip_found', path: relPath, size: file.size });
+        } catch (err) {
+          if (onProgress) onProgress({ type: 'read_error', path: relPath, error: err.message });
+        }
+        return;
+      }
+
+      if (includeAttachments && isOcrSupportedFile(entry.name)) {
+        if (gitignoreManager.isIgnored(relPath, false)) {
+          if (onProgress) onProgress({ type: 'gitignore_ignored', path: relPath });
+          return;
+        }
+        try {
+          const file = await new Promise((res, rej) => entry.file(res, rej));
+          if (file.size <= 15 * 1024 * 1024) {
+            attachmentFilesMap.set(relPath, file);
+            if (onProgress) onProgress({ type: 'attachment_found', path: relPath, size: file.size });
+          } else {
+            if (onProgress) onProgress({ type: 'oversized', path: relPath, size: file.size });
+          }
+        } catch (err) {
+          if (onProgress) onProgress({ type: 'read_error', path: relPath, error: err.message });
+        }
+        return;
+      }
 
       if (isZeroValueSink(entry.name)) {
         if (onProgress) onProgress({ type: 'sink_purged', path: relPath });
@@ -390,20 +426,23 @@ export async function scanFileSystemEntries(items, onProgress) {
     }
   }
 
-  return { rootFolderName, filesMap, gitignoreContent: primaryGitignoreContent };
+  return { rootFolderName, filesMap, attachmentFilesMap, zipFiles, gitignoreContent: primaryGitignoreContent };
 }
 
 /**
  * Processes files from standard input (<input type="file" webkitdirectory>)
  */
-export async function scanFileList(fileList, onProgress) {
+export async function scanFileList(fileList, onProgress, options = {}) {
+  const { includeAttachments = true, includeZip = true } = options;
   const filesMap = new Map();
+  const attachmentFilesMap = new Map();
+  const zipFiles = [];
   const gitignoreManager = new GitignoreManager();
   let rootFolderName = 'project';
   let primaryGitignoreContent = null;
 
   if (!fileList || fileList.length === 0) {
-    return { rootFolderName, filesMap, gitignoreContent: null };
+    return { rootFolderName, filesMap, attachmentFilesMap, zipFiles, gitignoreContent: null };
   }
 
   const firstPath = fileList[0].webkitRelativePath || fileList[0].name;
@@ -446,6 +485,22 @@ export async function scanFileList(fileList, onProgress) {
     }
 
     const fileName = parts[parts.length - 1];
+    const lowerName = fileName.toLowerCase();
+
+    if (includeZip && lowerName.endsWith('.zip')) {
+      zipFiles.push(file);
+      if (onProgress) onProgress({ type: 'zip_found', path: relPath, size: file.size });
+      continue;
+    }
+
+    if (includeAttachments && isOcrSupportedFile(fileName)) {
+      if (!gitignoreManager.isIgnored(relPath, false) && file.size <= 15 * 1024 * 1024) {
+        attachmentFilesMap.set(relPath, file);
+        if (onProgress) onProgress({ type: 'attachment_found', path: relPath, size: file.size });
+      }
+      continue;
+    }
+
     if (isZeroValueSink(fileName)) {
       if (onProgress) onProgress({ type: 'sink_purged', path: relPath });
       continue;
@@ -469,7 +524,7 @@ export async function scanFileList(fileList, onProgress) {
     if (onProgress) onProgress({ type: 'file_added', path: relPath, size: file.size });
   }
 
-  return { rootFolderName, filesMap, gitignoreContent: primaryGitignoreContent };
+  return { rootFolderName, filesMap, attachmentFilesMap, zipFiles, gitignoreContent: primaryGitignoreContent };
 }
 
 /**

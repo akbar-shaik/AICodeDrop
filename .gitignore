@@ -2,3 +2,4 @@
 node_modules/
 Deploy/
 .DS_Store
+*.log

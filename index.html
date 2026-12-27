@@ -3,19 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AICodeDrop v2 - 100% Client-Side Codebase to LLM Context Assembler</title>
-  <meta name="description" content="Convert multi-file codebases into optimized LLM-ready XML/text context completely in your browser. Zero uploads, zero hosting costs, infinite codebase capacity." />
-  
+  <title>AICodeDrop v3.0 — Pack Code, PDFs &amp; Screenshots for AI</title>
+  <meta name="description" content="Convert multi-file codebases, ZIPs, PDFs, and screenshots into one clean, AI-ready package completely in your browser. Zero uploads." />
+
   <link rel="icon" type="image/svg+xml" href="public/favicon.svg" />
-  
+
   <!-- Plus Jakarta Sans & JetBrains Mono Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  
+
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="src/css/styles.css" />
-  
+
   <!-- SandSquircle Tailwind Design Tokens -->
   <script>
     tailwind.config = {
@@ -24,28 +24,28 @@
           colors: {
             sand: {
               50: '#FBF9F6',
-              100: '#F8F6F2', // Primary Canvas
-              200: '#F4EFEA', // Subtle Card Dividers
-              300: '#EAE2D8', // Active Tab / Border Tint
-              400: '#D8CDC0', // Muted Borders
+              100: '#F8F6F2',
+              200: '#F4EFEA',
+              300: '#EAE2D8',
+              400: '#D8CDC0',
             },
             charcoal: {
               100: '#F3F4F6',
               200: '#E5E7EB',
               300: '#D1D5DB',
               400: '#9CA3AF',
-              500: '#6B7280', // Subtitles & Inactive Icons
-              700: '#374151', // Section Titles & Labels
-              800: '#1F2937', // Dark Card Gradient End
-              900: '#111827', // Primary Ink & High-Priority CTAs
+              500: '#6B7280',
+              700: '#374151',
+              800: '#1F2937',
+              900: '#111827',
               950: '#0B0F17',
             },
             teal: {
-              50: '#F0FDFA',  // Active Tab Tint
+              50: '#F0FDFA',
               100: '#CCFBF1',
               500: '#14B8A6',
-              600: '#0D9488', // Primary Brand Accent & Active Nav
-              700: '#0F766E', // Hover State
+              600: '#0D9488',
+              700: '#0F766E',
             },
             emeraldMint: {
               text: '#10B981',
@@ -66,11 +66,11 @@
           borderRadius: {
             '12': '12px',
             '16': '16px',
-            '22': '22px', // Metric Summary Mini-Cards
-            '26': '26px', // Standard Primary Cards
-            '28': '28px', // Dark Hero & Settings Cards
-            '32': '32px', // Modals & Bottom Sheets
-            'logo': '22%', // App Brand Squircle
+            '22': '22px',
+            '26': '26px',
+            '28': '28px',
+            '32': '32px',
+            'logo': '22%',
           },
           boxShadow: {
             'soft-card': '0 10px 30px -4px rgba(0, 0, 0, 0.04)',
@@ -90,241 +90,334 @@
 </head>
 <body class="bg-sand-100 text-charcoal-900 min-h-screen font-sans antialiased selection:bg-teal-600 selection:text-white flex flex-col">
 
-  <!-- Top Navigation / Header -->
-  <header class="border-b border-sand-200/80 bg-white/80 backdrop-blur sticky top-0 z-30">
-    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-[22%] bg-charcoal-900 shadow-md flex items-center justify-center p-2 text-teal-400">
+  <!-- Global Drag-and-Drop Full-Screen Overlay -->
+  <div id="globalDropOverlay" class="hidden fixed inset-0 z-[70] bg-teal-600/15 backdrop-blur-sm flex items-center justify-center p-6 pointer-events-none">
+    <div class="bg-white border-2 border-dashed border-teal-600 rounded-[32px] px-10 py-12 shadow-modal-sheet text-center max-w-md w-full">
+      <div class="w-16 h-16 rounded-[22%] bg-teal-50 text-teal-600 flex items-center justify-center mx-auto mb-4 text-3xl">📥</div>
+      <div class="text-xl font-extrabold text-charcoal-900 tracking-tight">Drop anywhere to add to your AI context</div>
+      <p class="text-xs text-charcoal-500 mt-2">Folders, .zip archives, screenshots (auto-OCR), PDFs, or .patch diffs</p>
+    </div>
+  </div>
+
+  <!-- Clean Top Header -->
+  <header class="border-b border-black/[0.04] bg-white/85 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-[22%] bg-charcoal-900 shadow-md flex items-center justify-center p-2 text-teal-400 shrink-0">
           <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="16 18 22 12 16 6"></polyline>
             <polyline points="8 6 2 12 8 18"></polyline>
           </svg>
         </div>
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="font-extrabold text-lg tracking-tight text-charcoal-900">AICodeDrop</span>
-            <span class="text-[10px] font-mono font-bold bg-sand-200 text-charcoal-700 border border-sand-300 px-2 py-0.5 rounded-full">v2.6</span>
-            <span class="hidden sm:inline-flex text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full items-center gap-1.5">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-              Netlify 100% Client-Side
-            </span>
-          </div>
-          <p class="text-xs text-charcoal-500 hidden md:block">Zero-upload browser engine • Smart .gitignore • Token optimizer • Claude / GPT-4o / Gemini XML</p>
+        <div class="flex items-center gap-2 flex-wrap min-w-0">
+          <span class="font-extrabold text-lg tracking-tight text-charcoal-900">AICodeDrop</span>
+          <span class="text-[10px] font-mono font-bold bg-sand-200 text-charcoal-700 border border-sand-300 px-2 py-0.5 rounded-full">v3.0</span>
+          <span class="hidden sm:inline-flex text-[11px] font-semibold bg-emeraldMint-bg text-emerald-700 border border-emeraldMint-border px-2.5 py-0.5 rounded-full items-center gap-1.5">
+            <span>🔒</span> 100% Private (Runs in Browser)
+          </span>
         </div>
       </div>
 
-      <div class="flex items-center gap-3 text-xs">
-        <a href="https://github.com/akbar-shaik/AICodeDrop" target="_blank" rel="noopener noreferrer" class="flex items-center gap-1.5 text-charcoal-700 hover:text-charcoal-900 px-3.5 py-2 rounded-xl border border-sand-300 bg-white hover:bg-sand-50 transition-all shadow-sm active:scale-95 font-medium">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
-            <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
-          </svg>
-          <span>GitHub</span>
-        </a>
+      <div class="flex items-center gap-2 text-xs shrink-0">
+        <button id="btnLoadDemo" type="button" class="flex items-center gap-1.5 text-teal-700 hover:text-teal-800 px-3 py-2 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 transition-all shadow-sm active:scale-95 font-bold" title="Load a 5-file sample project in 1 click">
+          <span>✨</span>
+          <span>Demo</span>
+        </button>
+
+        <button id="btnOpenDiffModal" type="button" class="flex items-center gap-1.5 text-charcoal-700 hover:text-charcoal-900 px-3 py-2 rounded-xl border border-sand-300 bg-white hover:bg-sand-50 transition-all shadow-sm active:scale-95 font-semibold" title="Paste a unified git diff or patch">
+          <span class="font-mono font-bold">±</span>
+          <span class="hidden sm:inline">Git Diff</span>
+          <span id="diffActiveDot" class="hidden w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+        </button>
+
+        <button id="btnOpenCmdPalette" type="button" class="flex items-center gap-1.5 text-charcoal-700 hover:text-charcoal-900 px-3 py-2 rounded-xl border border-sand-300 bg-sand-50 hover:bg-white transition-all shadow-sm active:scale-95 font-mono font-bold" title="Quick Search & Actions (Ctrl+K)">
+          <span>⌘K</span>
+        </button>
       </div>
     </div>
   </header>
 
   <!-- Main Content Container -->
-  <main class="max-w-6xl mx-auto px-4 py-8 flex-1 w-full space-y-6">
+  <main class="max-w-5xl mx-auto px-4 py-6 pb-28 flex-1 w-full space-y-5">
 
-    <!-- Hero / Dropzone Area -->
-    <div class="relative">
-      <div id="dropZone" class="drop-zone border-2 border-dashed border-sand-300 bg-white hover:border-teal-600 rounded-[28px] p-10 flex flex-col items-center justify-center cursor-pointer text-center group shadow-soft-card hover:shadow-soft-card-hover transition-all">
-        <div class="w-16 h-16 rounded-[22%] bg-sand-100 border border-sand-200 flex items-center justify-center text-teal-600 group-hover:scale-110 group-hover:bg-teal-50 transition-all mb-4">
+    <!-- 3-Step Mini Stepper -->
+    <nav id="miniStepper" class="flex flex-wrap items-center justify-center gap-2 text-xs font-semibold" aria-label="Workflow steps">
+      <div id="step1Pill" class="step-pill step-active inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border transition-all">
+        <span class="w-4 h-4 rounded-full bg-charcoal-900 text-white text-[10px] font-bold flex items-center justify-center">1</span>
+        <span>Add your project</span>
+      </div>
+      <span class="text-sand-400">→</span>
+      <div id="step2Pill" class="step-pill inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border transition-all">
+        <span class="w-4 h-4 rounded-full bg-sand-300 text-charcoal-700 text-[10px] font-bold flex items-center justify-center">2</span>
+        <span>Pick what AI should do</span>
+      </div>
+      <span class="text-sand-400">→</span>
+      <div id="step3Pill" class="step-pill inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border transition-all">
+        <span class="w-4 h-4 rounded-full bg-sand-300 text-charcoal-700 text-[10px] font-bold flex items-center justify-center">3</span>
+        <span>Copy &amp; paste into ChatGPT / Claude / Gemini</span>
+      </div>
+    </nav>
+
+    <!-- Compact Loaded Banner (shown once files are loaded; expands dropzone on demand) -->
+    <div id="loadedProjectBanner" class="hidden bg-white border border-black/[0.04] rounded-[22px] px-5 py-3 shadow-soft-card flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 text-sm min-w-0">
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
+        <span class="font-semibold text-charcoal-700">Loaded:</span>
+        <span id="loadedBannerName" class="font-mono font-bold text-charcoal-900 truncate">project</span>
+        <span id="loadedBannerCount" class="text-xs font-mono text-charcoal-500 bg-sand-100 border border-sand-200 px-2 py-0.5 rounded-full">(0 files)</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <button id="btnToggleDropzone" type="button" class="px-3.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 font-bold transition-all active:scale-95">
+          + Add More Files
+        </button>
+        <button id="btnBannerReset" type="button" class="px-3 py-1.5 rounded-xl bg-sand-50 hover:bg-sand-200 text-charcoal-700 border border-sand-300 font-semibold transition-all active:scale-95">
+          ↺ Start Over
+        </button>
+      </div>
+    </div>
+
+    <!-- Step 1: Dropzone Hero Card -->
+    <section id="dropZoneSection" class="relative">
+      <div id="dropZone" class="drop-zone border-2 border-dashed border-sand-300 bg-white hover:border-teal-600 rounded-[28px] px-6 py-10 sm:p-10 flex flex-col items-center justify-center cursor-pointer text-center group shadow-soft-card hover:shadow-soft-card-hover transition-all">
+        <div class="w-16 h-16 rounded-[22%] bg-teal-50 border border-teal-100 flex items-center justify-center text-teal-600 group-hover:scale-110 transition-all mb-4">
           <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
           </svg>
         </div>
 
-        <h2 class="text-2xl font-extrabold text-charcoal-900 mb-2 tracking-tight">Drop your project folder here</h2>
-        <p class="text-charcoal-500 text-sm max-w-md mb-5 leading-relaxed">
-          Everything runs entirely in your browser. Zero code is sent to any server. Auto-parses <span class="text-teal-700 font-mono font-semibold bg-sand-100 px-1.5 py-0.5 rounded">.gitignore</span> and purges lockfiles automatically.
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-charcoal-900 mb-2 tracking-tight">Drop your code, ZIP, screenshot, or PDF</h1>
+        <p class="text-charcoal-500 text-sm max-w-xl mb-6 leading-relaxed">
+          Turns your project into one clean, AI-ready package. Auto-skips <span class="font-mono text-charcoal-700">node_modules</span>, lockfiles &amp; hides API keys.
         </p>
 
-        <div class="flex flex-wrap items-center justify-center gap-3">
+        <div class="flex flex-wrap items-center justify-center gap-2.5 w-full max-w-xl">
           <button id="btnSelectFolder" type="button" class="px-6 py-3 rounded-2xl bg-charcoal-900 hover:bg-charcoal-800 text-sand-50 font-bold text-sm shadow-md flex items-center gap-2 transition-all active:scale-[0.98]">
-            <svg class="w-4 h-4 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-            </svg>
-            Select Directory
+            <span>📁</span> Choose Folder
           </button>
+
+          <button id="btnAddAttachment" type="button" class="px-4 py-3 rounded-2xl bg-sand-50 hover:bg-sand-200 text-charcoal-800 border border-sand-300 font-semibold text-sm flex items-center gap-2 transition-all active:scale-[0.98]">
+            <span>📎</span> Add ZIP / Image / PDF
+          </button>
+
+          <button id="btnLoadDemoHero" type="button" class="px-4 py-3 rounded-2xl bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 font-bold text-sm flex items-center gap-2 transition-all active:scale-[0.98]">
+            <span>✨</span> Try Sample Project
+          </button>
+        </div>
+
+        <!-- Compact GitHub URL Row -->
+        <div id="githubFetchBar" class="mt-5 w-full max-w-xl flex flex-col sm:flex-row items-stretch sm:items-center gap-2 bg-sand-50 border border-sand-300 rounded-2xl p-1.5 shadow-sm">
+          <input
+            type="text"
+            id="githubUrlInput"
+            placeholder="Or paste a public GitHub link (e.g. facebook/react)"
+            class="flex-1 bg-transparent px-3 py-2 text-xs text-charcoal-900 placeholder-charcoal-400 font-mono focus:outline-none"
+          />
+          <button
+            id="btnFetchGitHub"
+            type="button"
+            class="px-4 py-2 rounded-xl bg-charcoal-900 hover:bg-charcoal-800 text-sand-50 text-xs font-bold transition-all active:scale-[0.98] shrink-0"
+          >
+            Load Repo
+          </button>
+        </div>
+
+        <p class="mt-4 text-xs text-charcoal-400">
+          💡 Tip: Press <kbd class="px-1.5 py-0.5 text-[11px] font-mono bg-sand-100 border border-sand-300 rounded text-charcoal-700">Ctrl+V</kbd> anywhere to paste a screenshot (auto-OCR) or a git diff.
+        </p>
+
+        <!-- Non-blocking OCR / Ingestion Progress Pill -->
+        <div id="ingestionStatusPill" class="hidden mt-4 px-3.5 py-1.5 rounded-full bg-teal-50 border border-teal-200 text-teal-700 text-xs font-mono font-semibold inline-flex items-center gap-2 shadow-sm">
+          <span class="w-2 h-2 rounded-full bg-teal-600 animate-pulse"></span>
+          <span id="ingestionStatusText">Processing...</span>
         </div>
 
         <input type="file" id="folderInput" webkitdirectory directory multiple class="hidden" />
+        <input type="file" id="attachmentInput" accept=".png,.jpg,.jpeg,.webp,.bmp,.gif,.pdf,.zip" multiple class="hidden" />
       </div>
-    </div>
+    </section>
 
-    <!-- Real-time Terminal Log Console (Dark Hero Card) -->
-    <div class="bg-gradient-to-br from-charcoal-900 to-charcoal-800 border border-charcoal-800 rounded-[28px] overflow-hidden shadow-xl">
-      <div class="bg-charcoal-950/80 px-4 py-2.5 border-b border-white/10 flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <div class="w-3 h-3 rounded-full bg-rose-500/90"></div>
-          <div class="w-3 h-3 rounded-full bg-amber-500/90"></div>
-          <div class="w-3 h-3 rounded-full bg-emerald-500/90"></div>
-          <span class="text-xs font-mono text-charcoal-400 ml-2">browser_engine ~ client_local</span>
-        </div>
-        <span class="text-[11px] font-mono text-charcoal-500">Live Ingestion Log</span>
-      </div>
-      <div id="consoleOutput" class="p-4 h-36 font-mono text-xs terminal-scroll overflow-y-auto space-y-1 bg-charcoal-950/95 text-charcoal-300">
-        <div class="text-charcoal-500">Awaiting directory drop or selection to initialize client pipeline...</div>
-      </div>
-    </div>
+    <!-- Active Workspace: 3 Calm SandSquircle Cards -->
+    <div id="selectionArea" class="hidden space-y-5">
 
-    <!-- Active Selection & Optimizer Workspace -->
-    <div id="selectionArea" class="hidden space-y-6">
-
-      <!-- Dynamic Token Budget Card -->
-      <div class="bg-white border border-sand-200 rounded-[26px] p-6 shadow-soft-card space-y-4">
+      <!-- CARD 1: AI Readiness & 1-Click Size Control -->
+      <section class="bg-white border border-black/[0.03] rounded-[26px] p-5 sm:p-6 shadow-soft-card space-y-4">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div class="flex items-center gap-3">
-              <h3 class="text-xl font-extrabold text-charcoal-900 tracking-tight">Context Token Meter</h3>
-              <span id="tokenTierBadge" class="px-3 py-1 rounded-full text-xs font-bold text-white bg-emerald-600 shadow-sm inline-flex items-center gap-1.5">32K Budget</span>
+          <div class="space-y-1.5">
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <span id="friendlyFitHeadline" class="px-3 py-1 rounded-full text-xs font-bold bg-emeraldMint-bg text-emerald-800 border border-emeraldMint-border inline-flex items-center gap-1.5">
+                ✓ Ready for ChatGPT, Claude &amp; Gemini
+              </span>
+              <span id="tokenTierBadge" class="hidden"></span>
               <span id="tokenizerStatusBadge" class="text-[10px] font-mono text-teal-600 font-semibold">Loading o200k BPE...</span>
             </div>
-            <p id="tokenStatusText" class="text-xs text-charcoal-500 mt-1">Estimating real-time tokens...</p>
-            <p id="modelCalibrationDisplay" class="text-[11px] font-mono text-charcoal-400 mt-0.5"></p>
+            <p id="tokenStatusText" class="text-xs text-charcoal-500">Estimating real-time tokens...</p>
+            <p id="modelCalibrationDisplay" class="text-[11px] font-mono text-charcoal-400"></p>
           </div>
 
-          <div class="flex items-baseline gap-4">
+          <div class="flex items-center gap-4">
             <div class="text-right">
-              <div class="text-3xl font-extrabold font-mono text-charcoal-900 tracking-tight" id="tokenCountDisplay">0</div>
-              <div class="text-[10px] font-mono text-charcoal-500 uppercase tracking-wider font-semibold">Total Context Tokens</div>
+              <div class="text-3xl font-extrabold font-mono text-charcoal-900 tracking-tight leading-none" id="tokenCountDisplay">0</div>
+              <div class="text-[10px] font-mono text-charcoal-500 uppercase tracking-wider font-semibold mt-1" id="selectedFilesCount">0 / 0 files</div>
               <div class="text-[10px] font-mono text-charcoal-400" id="overheadTokensDisplay"></div>
+              <div class="text-[10px] font-mono text-charcoal-400" id="totalSizeDisplay">0 B</div>
             </div>
-            <div class="border-l border-sand-200 pl-4 text-right">
-              <div class="text-lg font-bold font-mono text-charcoal-700" id="selectedFilesCount">0 / 0 selected</div>
-              <div class="text-[11px] font-mono text-charcoal-500 uppercase tracking-wider" id="totalSizeDisplay">0 B</div>
-            </div>
+            <button id="btnClearWorkspace" type="button" class="px-3 py-2 rounded-xl bg-sand-50 hover:bg-sand-200 text-charcoal-700 border border-sand-300 text-xs font-semibold transition-all active:scale-95 shrink-0" title="Clear all files and start over">
+              ↺ Start Over
+            </button>
           </div>
         </div>
 
-        <!-- Progress Bar with Model Tier Milestones -->
+        <!-- 3 Simple One-Click Optimization Presets -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-1.5 bg-sand-100 rounded-2xl border border-sand-200">
+          <button id="bulkFullBtn" type="button" class="preset-mode-card px-4 py-2.5 rounded-xl bg-white shadow-sm border border-black/[0.04] text-left transition-all active:scale-[0.98]">
+            <div class="text-xs font-extrabold text-charcoal-900">Full Code</div>
+            <div class="text-[11px] text-charcoal-500">100% verbatim</div>
+          </button>
+          <button id="bulkCompressedBtn" type="button" class="preset-mode-card px-4 py-2.5 rounded-xl hover:bg-white/80 text-left transition-all active:scale-[0.98]">
+            <div class="text-xs font-extrabold text-teal-800">Smart Compact</div>
+            <div class="text-[11px] text-charcoal-500">No comments • saves ~30%</div>
+          </button>
+          <button id="bulkSkeletonBtn" type="button" class="preset-mode-card px-4 py-2.5 rounded-xl hover:bg-white/80 text-left transition-all active:scale-[0.98]">
+            <div class="text-xs font-extrabold text-amber-800">Outline Only</div>
+            <div class="text-[11px] text-charcoal-500">Signatures only • saves ~75%</div>
+          </button>
+        </div>
+
+        <!-- Progress Bar with Model Milestones -->
         <div class="space-y-1.5">
-          <div class="w-full h-3.5 bg-sand-100 rounded-full overflow-hidden p-0.5 border border-sand-200 relative">
+          <div class="w-full h-3 bg-sand-100 rounded-full overflow-hidden p-0.5 border border-sand-200 relative">
             <div id="tokenProgressBar" class="h-full rounded-full token-bar-fill bg-emerald-500" style="width: 0%"></div>
           </div>
-
-          <!-- Milestones markers -->
-          <div class="flex justify-between text-[11px] font-mono text-charcoal-500 px-1 pt-1 font-medium">
+          <div class="flex justify-between text-[10px] font-mono text-charcoal-400 px-1 font-medium">
             <span>0</span>
-            <span class="text-emerald-700 font-semibold">32k (Standard)</span>
-            <span class="text-teal-700 font-semibold">128k (GPT-4o)</span>
-            <span class="text-indigo-700 font-semibold">200k (Claude 3.7)</span>
-            <span class="text-purple-700 font-semibold">1M+ (Gemini Pro)</span>
+            <span class="text-emerald-700 font-semibold">32K</span>
+            <span class="text-teal-700 font-semibold">128K (GPT-4o)</span>
+            <span class="text-indigo-700 font-semibold">200K (Claude)</span>
+            <span class="text-purple-700 font-semibold">1M (Gemini)</span>
           </div>
         </div>
-      </div>
 
-      <!-- Controls & Filter Toolbar -->
-      <div class="bg-white border border-sand-200 rounded-[26px] p-4 shadow-soft-card flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <!-- Search & Filter -->
-        <div class="relative flex-1 max-w-md">
-          <svg class="w-4 h-4 text-charcoal-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
-          <input type="text" id="fileSearch" placeholder="Filter files by path or extension..." class="w-full pl-10 pr-4 py-2 bg-sand-50 border border-sand-300 rounded-2xl text-xs text-charcoal-900 placeholder-charcoal-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-charcoal-900 font-mono transition-all" />
-        </div>
-
-        <!-- Bulk Controls -->
-        <div class="flex flex-wrap items-center gap-2 text-xs">
-          <div class="flex items-center rounded-xl border border-sand-200 bg-sand-100 p-1">
-            <span class="px-2 text-[11px] text-charcoal-500 uppercase font-mono font-semibold">Bulk Mode:</span>
-            <button id="bulkFullBtn" type="button" class="px-2.5 py-1 rounded-lg font-mono font-medium text-charcoal-700 hover:text-charcoal-900 hover:bg-white transition-all active:scale-95">Full</button>
-            <button id="bulkCompressedBtn" type="button" class="px-2.5 py-1 rounded-lg font-mono font-medium text-teal-700 hover:bg-teal-50 transition-all active:scale-95">Compressed</button>
-            <button id="bulkSkeletonBtn" type="button" class="px-2.5 py-1 rounded-lg font-mono font-medium text-amber-700 hover:bg-amber-50 transition-all active:scale-95">Skeleton</button>
+        <!-- Interactive Token Heatmap Bar -->
+        <div id="tokenHeatmapWrap" class="hidden space-y-1.5 pt-1">
+          <div class="flex items-center justify-between text-[10px] font-mono text-charcoal-500">
+            <span class="font-bold">Largest files <span class="font-normal">(click any color to jump &amp; shrink)</span></span>
+            <span id="heatmapHoverLabel" class="text-teal-700 font-semibold truncate max-w-xs"></span>
           </div>
-
-          <button id="viewModeBtn" type="button" class="px-3.5 py-2 rounded-xl border border-sand-300 bg-white hover:bg-sand-50 text-charcoal-700 font-medium transition-all shadow-sm active:scale-95 flex items-center gap-1.5" title="Toggle between Grouped by Folder and Flat List view">
-            <span>📁 Grouped</span>
-          </button>
-
-          <button id="toggleAllBtn" type="button" class="px-3.5 py-2 rounded-xl border border-sand-300 bg-white hover:bg-sand-50 text-charcoal-700 font-medium transition-all shadow-sm active:scale-95">
-            Deselect All
-          </button>
-        </div>
-      </div>
-
-      <!-- Advanced Options Banner -->
-      <div class="flex flex-wrap items-center justify-between gap-3 text-xs bg-white border border-sand-200 rounded-2xl px-5 py-3 shadow-soft-card">
-        <div class="flex items-center gap-5">
-          <label class="flex items-center gap-2 cursor-pointer text-charcoal-700 hover:text-charcoal-900 font-medium">
-            <input type="checkbox" id="optSanitize" checked class="w-4 h-4 rounded text-teal-600 bg-sand-50 border-sand-300 focus:ring-teal-600" />
-            <span>Sanitize API Keys &amp; Secrets</span>
-          </label>
-          <label class="flex items-center gap-2 cursor-pointer text-charcoal-700 hover:text-charcoal-900 font-medium">
-            <input type="checkbox" id="optDocstrings" class="w-4 h-4 rounded text-teal-600 bg-sand-50 border-sand-300 focus:ring-teal-600" />
-            <span>Preserve Docstrings / JSDoc</span>
-          </label>
+          <div id="tokenHeatmapBar" class="w-full h-3 rounded-full overflow-hidden flex bg-sand-100 border border-sand-200"></div>
         </div>
 
-        <div class="flex items-center gap-2">
-          <span class="text-charcoal-500 font-mono font-semibold">Format:</span>
-          <select id="formatSelect" class="bg-sand-50 border border-sand-300 text-charcoal-900 text-xs rounded-xl px-3 py-1.5 font-mono focus:outline-none focus:ring-2 focus:ring-charcoal-900 cursor-pointer">
-            <option value="xml">Structured XML (Claude 3.7 / GPT-4o / Gemini)</option>
-            <option value="text">Plain Text (.txt)</option>
-          </select>
-        </div>
-      </div>
-
-      <!-- Folder Quick-Filter / Selection Bar -->
-      <div id="folderFilterBar" class="hidden flex-col gap-2 p-4 bg-white border border-sand-200 rounded-2xl text-xs shadow-soft-card">
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-1.5 text-charcoal-900 font-mono font-bold">
-            <span class="text-amber-500">📁</span>
-            <span>Folders:</span>
-            <span class="text-[11px] font-normal text-charcoal-500">(Click a folder to select / unselect all its files)</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <button id="selectAllFoldersBtn" type="button" class="text-teal-600 hover:text-teal-700 font-mono text-[11px] font-semibold hover:underline">Select All</button>
-            <span class="text-sand-300">•</span>
-            <button id="deselectAllFoldersBtn" type="button" class="text-charcoal-500 hover:text-charcoal-700 font-mono text-[11px] hover:underline">Deselect All</button>
-          </div>
-        </div>
-        <div id="folderPillsContainer" class="flex flex-wrap items-center gap-2 pt-1">
-          <!-- Dynamically populated with folder chips -->
-        </div>
-      </div>
-
-      <!-- Interactive File List -->
-      <div class="bg-white border border-sand-200 rounded-[26px] overflow-hidden shadow-soft-card">
-        <div class="p-3.5 bg-sand-50/90 border-b border-sand-200 flex items-center justify-between text-xs text-charcoal-700 font-mono font-bold">
-          <div class="flex items-center gap-2">
-            <span>SOURCE FILES</span>
-            <span id="folderCountBadge" class="text-[10px] bg-sand-200 text-charcoal-700 px-2 py-0.5 rounded-full border border-sand-300 font-semibold"></span>
-          </div>
-          <div class="flex items-center gap-2">
-            <button id="expandAllFoldersBtn" type="button" class="text-[11px] text-teal-600 hover:text-teal-700 font-semibold hover:underline">Expand All</button>
-            <span class="text-sand-300">•</span>
-            <button id="collapseAllFoldersBtn" type="button" class="text-[11px] text-charcoal-500 hover:text-charcoal-700 hover:underline">Collapse All</button>
-            <span class="hidden sm:inline ml-3 text-charcoal-400">MODE / TOKENS</span>
-          </div>
-        </div>
-        <div id="fileList" class="p-3.5 max-h-96 overflow-y-auto terminal-scroll space-y-2 bg-sand-50/30">
-          <!-- Populated dynamically -->
-        </div>
-      </div>
-
-      <!-- Prompts Customization (PromptShelf Library Integration) -->
-      <div class="bg-white border border-sand-200 rounded-[26px] p-6 shadow-soft-card space-y-5">
-        <!-- Top Header: Title + Search + Actions -->
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-sand-200 pb-4">
-          <div class="flex items-center gap-3">
-            <div class="w-9 h-9 rounded-[22%] bg-teal-50 border border-teal-600/20 flex items-center justify-center text-teal-600 font-bold text-sm shadow-sm">
-              ✦
-            </div>
-            <div>
-              <div class="flex items-center gap-2">
-                <h3 class="text-base font-extrabold text-charcoal-900 tracking-tight">PromptShelf Studio</h3>
-                <span id="promptTotalCountBadge" class="text-[10px] font-mono font-bold bg-teal-50 text-teal-700 border border-teal-200 px-2 py-0.5 rounded-full">54+ Prompts</span>
-              </div>
-              <p class="text-xs text-charcoal-500">Step 1: Pick a Main Category • Step 2: Choose a Sub-Category Prompt &amp; Preview</p>
+        <!-- Target AI Budget Pills + Auto-Shrink -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-sand-200">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[11px] font-semibold text-charcoal-500 mr-1">Target AI Limit:</span>
+            <div id="budgetPresetPills" class="inline-flex flex-wrap items-center gap-1 p-1 bg-sand-50 border border-sand-200 rounded-xl">
+              <button type="button" data-budget-tokens="28000" class="budget-preset-btn px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold text-charcoal-700 hover:bg-white transition-all">32K</button>
+              <button type="button" data-budget-tokens="60000" class="budget-preset-btn px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold text-charcoal-700 hover:bg-white transition-all">64K</button>
+              <button type="button" data-budget-tokens="120000" class="budget-preset-btn active-budget px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-white text-teal-700 shadow-sm border border-teal-200 transition-all">128K</button>
+              <button type="button" data-budget-tokens="190000" class="budget-preset-btn px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold text-charcoal-700 hover:bg-white transition-all">200K</button>
+              <button type="button" data-budget-tokens="950000" class="budget-preset-btn px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold text-charcoal-700 hover:bg-white transition-all">1M</button>
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2">
-            <!-- Quick Search -->
-            <div class="relative w-full sm:w-56">
+          <div class="flex items-center gap-2">
+            <button id="btnAutoFitBudget" type="button" class="px-4 py-2 rounded-2xl bg-charcoal-900 hover:bg-charcoal-800 text-sand-50 text-xs font-bold shadow-sm flex items-center gap-1.5 transition-all active:scale-[0.98]">
+              <span>⚡</span> Auto-Shrink to Fit
+            </button>
+            <button id="btnResetFocus" type="button" class="hidden px-3 py-2 rounded-2xl bg-amberSand-bg hover:bg-amber-100 text-amber-800 border border-amberSand-border text-xs font-bold transition-all active:scale-[0.98]">
+              Reset Focus
+            </button>
+          </div>
+        </div>
+
+        <!-- Collapsible Output Settings -->
+        <details class="pt-2 border-t border-sand-200">
+          <summary id="outputSettingsSummary" class="cursor-pointer select-none text-xs font-semibold text-charcoal-600 hover:text-charcoal-900 py-1 flex items-center justify-between">
+            <span>⚙ Output Settings <span id="outputSettingsBadge" class="text-charcoal-400 font-normal">(XML • Secrets Hidden ✓)</span></span>
+            <span class="text-[11px] text-teal-700 font-bold">Configure</span>
+          </summary>
+          <div class="pt-3 flex flex-wrap items-center justify-between gap-3 text-xs bg-sand-50 border border-sand-200 rounded-2xl px-4 py-3 mt-2">
+            <div class="flex flex-wrap items-center gap-5">
+              <label class="flex items-center gap-2 cursor-pointer text-charcoal-700 hover:text-charcoal-900 font-medium">
+                <input type="checkbox" id="optSanitize" checked class="w-4 h-4 rounded text-teal-600 bg-white border-sand-300 focus:ring-teal-600" />
+                <span>Hide API Keys &amp; Secrets</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer text-charcoal-700 hover:text-charcoal-900 font-medium">
+                <input type="checkbox" id="optDocstrings" class="w-4 h-4 rounded text-teal-600 bg-white border-sand-300 focus:ring-teal-600" />
+                <span>Keep Docstrings / JSDoc</span>
+              </label>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <span class="text-charcoal-500 font-semibold">Format:</span>
+              <select id="formatSelect" class="bg-white border border-sand-300 text-charcoal-900 text-xs rounded-xl px-3 py-1.5 font-mono focus:outline-none focus:ring-2 focus:ring-charcoal-900 cursor-pointer">
+                <option value="xml">Structured XML (Recommended)</option>
+                <option value="text">Plain Text (.txt)</option>
+              </select>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <!-- CARD 2: What Should the AI Do? (5 Instant Goals + Collapsible PromptShelf) -->
+      <section class="bg-white border border-black/[0.03] rounded-[26px] p-5 sm:p-6 shadow-soft-card space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-extrabold text-charcoal-900 tracking-tight">2. What do you want the AI to do?</h2>
+            <p class="text-xs text-charcoal-500">Pick a quick goal or leave blank to ask your own question in ChatGPT / Claude.</p>
+          </div>
+          <span class="text-[11px] font-semibold text-charcoal-400">Optional</span>
+        </div>
+
+        <!-- 5 Instant Goal Squircle Buttons -->
+        <div id="quickGoalGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <button type="button" data-goal="no-prompt" class="goal-chip active-goal p-3 rounded-2xl border text-left transition-all active:scale-[0.98]">
+            <div class="text-lg mb-1">📄</div>
+            <div class="text-xs font-extrabold text-charcoal-900">Code Only</div>
+            <div class="text-[10px] text-charcoal-500">No extra prompt</div>
+          </button>
+          <button type="button" data-goal="debug-root-cause" class="goal-chip p-3 rounded-2xl border text-left transition-all active:scale-[0.98]">
+            <div class="text-lg mb-1">🐛</div>
+            <div class="text-xs font-extrabold text-charcoal-900">Fix a Bug</div>
+            <div class="text-[10px] text-charcoal-500">Root-cause debug</div>
+          </button>
+          <button type="button" data-goal="codebase-audit" class="goal-chip p-3 rounded-2xl border text-left transition-all active:scale-[0.98]">
+            <div class="text-lg mb-1">🔍</div>
+            <div class="text-xs font-extrabold text-charcoal-900">Audit &amp; Review</div>
+            <div class="text-[10px] text-charcoal-500">Find real issues</div>
+          </button>
+          <button type="button" data-goal="existing-project-plan" class="goal-chip p-3 rounded-2xl border text-left transition-all active:scale-[0.98]">
+            <div class="text-lg mb-1">🏗️</div>
+            <div class="text-xs font-extrabold text-charcoal-900">Plan Feature</div>
+            <div class="text-[10px] text-charcoal-500">Step-by-step plan</div>
+          </button>
+          <button type="button" data-goal="code-explain" class="goal-chip p-3 rounded-2xl border text-left transition-all active:scale-[0.98]">
+            <div class="text-lg mb-1">📖</div>
+            <div class="text-xs font-extrabold text-charcoal-900">Explain Repo</div>
+            <div class="text-[10px] text-charcoal-500">Walk me through</div>
+          </button>
+        </div>
+
+        <!-- Single Friendly Question Input -->
+        <input
+          type="text"
+          id="quickTaskInput"
+          placeholder='Optional: Type your question or bug here (e.g. "Why does login fail on mobile?")...'
+          class="w-full bg-sand-50 border border-sand-300 rounded-2xl px-4 py-3 text-xs sm:text-sm text-charcoal-900 placeholder-charcoal-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-teal-600 transition-all"
+        />
+
+        <!-- Toggle to Reveal Full PromptShelf Studio -->
+        <div class="flex items-center justify-between pt-1">
+          <button id="btnTogglePromptStudio" type="button" class="text-xs font-bold text-teal-700 hover:text-teal-800 inline-flex items-center gap-1.5 transition-colors">
+            <span>✦ Browse All 54+ Pro Prompts &amp; Edit Prefix/Suffix</span>
+            <span id="promptStudioChevron">▾</span>
+          </button>
+          <span id="promptTotalCountBadge" class="text-[10px] font-mono font-bold bg-teal-50 text-teal-700 border border-teal-200 px-2 py-0.5 rounded-full">54+ Prompts</span>
+        </div>
+
+        <!-- Tier 2: Collapsible Full PromptShelf Studio (hidden by default) -->
+        <div id="promptStudioBody" class="hidden pt-4 border-t border-sand-200 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="relative w-full sm:w-64">
               <input
                 type="search"
                 id="promptSearchInput"
@@ -333,220 +426,232 @@
               />
             </div>
 
-            <!-- Export / Import Backup -->
-            <button
-              id="exportPromptsBtn"
-              type="button"
-              title="Export custom prompts and favorites as JSON"
-              class="px-3 py-2 rounded-xl border border-sand-300 bg-white hover:bg-sand-50 text-charcoal-700 text-xs font-mono transition-all active:scale-95 shadow-sm"
-            >
-              ⇩ Export
-            </button>
-            <button
-              id="importPromptsBtn"
-              type="button"
-              title="Import custom prompts and favorites from JSON"
-              class="px-3 py-2 rounded-xl border border-sand-300 bg-white hover:bg-sand-50 text-charcoal-700 text-xs font-mono transition-all active:scale-95 shadow-sm"
-            >
-              ⇧ Import
-            </button>
-            <input type="file" id="importPromptInput" accept=".json,application/json" class="hidden" />
-
-            <button
-              id="openCustomPromptModalBtn"
-              type="button"
-              class="px-3 py-2 rounded-xl bg-charcoal-900 hover:bg-charcoal-800 text-sand-50 text-xs font-mono font-bold transition-all shadow-sm active:scale-95"
-            >
-              ＋ New Prompt
-            </button>
-          </div>
-        </div>
-
-        <!-- STEP 1: Main Category Quick Pills -->
-        <div class="space-y-2">
-          <div class="flex items-center justify-between text-[11px] font-mono text-charcoal-500">
-            <span class="uppercase tracking-wider font-bold text-charcoal-700">1. Main Category</span>
-            <span id="activeCategoryCountLabel" class="text-charcoal-400">8 collections</span>
-          </div>
-          <div id="promptCategoryPills" class="flex flex-wrap items-center gap-2">
-            <!-- Populated dynamically by app.js -->
-          </div>
-        </div>
-
-        <!-- STEP 1 & STEP 2 Cascading Dropdowns + Favorite / Preview Controls -->
-        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 pt-1">
-          <!-- Main Category Select (4 cols) -->
-          <div class="md:col-span-4 space-y-1">
-            <label for="promptCategorySelect" class="block text-[11px] font-mono uppercase tracking-wider text-charcoal-700 font-bold">
-              Main Category
-            </label>
-            <select
-              id="promptCategorySelect"
-              class="w-full bg-sand-50 border border-sand-300 text-charcoal-900 text-xs rounded-2xl px-3.5 py-2.5 font-mono focus:outline-none focus:bg-white focus:ring-2 focus:ring-charcoal-900 cursor-pointer shadow-sm transition-all"
-            >
-              <!-- Populated dynamically -->
-            </select>
-          </div>
-
-          <!-- Sub-Category / Specific Prompt Select (8 cols) -->
-          <div class="md:col-span-8 space-y-1">
-            <div class="flex items-center justify-between">
-              <label for="promptPresetSelect" class="block text-[11px] font-mono uppercase tracking-wider text-charcoal-700 font-bold">
-                2. Sub-Category Prompt Template
-              </label>
-              <span id="promptPresetDesc" class="text-[11px] text-teal-700 font-mono truncate max-w-xs font-semibold"></span>
-            </div>
-            <div class="flex items-center gap-2">
-              <select
-                id="promptPresetSelect"
-                class="flex-1 bg-sand-50 border border-sand-300 text-charcoal-900 text-xs rounded-2xl px-3.5 py-2.5 font-mono focus:outline-none focus:bg-white focus:ring-2 focus:ring-charcoal-900 cursor-pointer shadow-sm transition-all"
-              >
-                <!-- Populated dynamically based on Main Category -->
-              </select>
-
-              <button
-                id="favPromptBtn"
-                type="button"
-                title="Save to Favorites"
-                class="px-3 py-2.5 rounded-2xl border border-sand-300 bg-white hover:bg-sand-50 text-charcoal-400 hover:text-amber-500 text-sm transition-all shadow-sm active:scale-95"
-              >
-                ☆
-              </button>
-
-              <button
-                id="togglePromptPreviewBtn"
-                type="button"
-                class="px-3.5 py-2.5 rounded-2xl border border-sand-300 bg-white hover:bg-sand-50 text-charcoal-800 text-xs font-mono font-bold transition-all shadow-sm shrink-0 active:scale-95"
-              >
-                👁 Preview
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- STEP 3: Live Prompt Preview & Smart Placeholder Quick-Fill Card -->
-        <div id="promptPreviewPanel" class="bg-sand-50 border border-sand-200 rounded-2xl p-4 space-y-3 shadow-inner">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div class="flex items-center gap-2 flex-wrap">
-              <span id="previewCategoryBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-teal-50 text-teal-700 border border-teal-200">
-                Prompt Engineering
-              </span>
-              <span id="previewKindBadge" class="text-[11px] font-mono text-charcoal-500 font-medium">Core framework</span>
-              <div id="previewTagsContainer" class="flex items-center gap-1 flex-wrap"></div>
-            </div>
-
-            <div class="flex items-center gap-2">
-              <label class="text-[11px] font-mono text-charcoal-500 font-semibold">Placement:</label>
-              <select
-                id="promptPlacementMode"
-                class="bg-white border border-sand-300 text-charcoal-900 text-[11px] rounded-xl px-2.5 py-1.5 font-mono focus:outline-none focus:ring-2 focus:ring-charcoal-900 cursor-pointer shadow-sm"
-              >
-                <option value="split">Smart Split (Framework → Prefix, Task → Suffix)</option>
-                <option value="prefix">Full Prompt in Prefix Only</option>
-                <option value="suffix">Full Prompt in Suffix Only</option>
-              </select>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="exportPromptsBtn" type="button" title="Export custom prompts and favorites as JSON" class="px-3 py-2 rounded-xl border border-sand-300 bg-white hover:bg-sand-50 text-charcoal-700 text-xs font-mono transition-all active:scale-95 shadow-sm">⇩ Export</button>
+              <button id="importPromptsBtn" type="button" title="Import custom prompts and favorites from JSON" class="px-3 py-2 rounded-xl border border-sand-300 bg-white hover:bg-sand-50 text-charcoal-700 text-xs font-mono transition-all active:scale-95 shadow-sm">⇧ Import</button>
+              <input type="file" id="importPromptInput" accept=".json,application/json" class="hidden" />
+              <button id="openCustomPromptModalBtn" type="button" class="px-3 py-2 rounded-xl bg-charcoal-900 hover:bg-charcoal-800 text-sand-50 text-xs font-mono font-bold transition-all shadow-sm active:scale-95">＋ New Prompt</button>
             </div>
           </div>
 
-          <p id="previewFullDesc" class="text-xs text-charcoal-700 leading-relaxed"></p>
+          <div class="space-y-2">
+            <div class="flex items-center justify-between text-[11px] font-mono text-charcoal-500">
+              <span class="uppercase tracking-wider font-bold text-charcoal-700">1. Main Category</span>
+              <span id="activeCategoryCountLabel" class="text-charcoal-400">8 collections</span>
+            </div>
+            <div id="promptCategoryPills" class="flex flex-wrap items-center gap-2"></div>
+          </div>
 
-          <!-- Dynamic Bracketed Placeholders Form (Auto-shown when prompt has [PLACEHOLDERS]) -->
-          <div id="placeholderVariablesBox" class="hidden pt-3 border-t border-sand-200 space-y-2">
-            <div class="flex items-center justify-between flex-wrap gap-2">
-              <span class="text-[11px] font-mono font-bold uppercase tracking-wider text-teal-700">
-                ⚡ Quick-Fill Prompt Variables (Auto-updates Prefix &amp; Suffix)
-              </span>
-              <div class="flex items-center gap-3">
-                <button id="autoFillVariablesBtn" type="button" class="text-[11px] font-mono text-teal-600 hover:text-teal-700 font-bold underline flex items-center gap-1">
-                  ⚡ Auto-Fill from Scanned Repo
-                </button>
-                <button id="resetPlaceholdersBtn" type="button" class="text-[11px] font-mono text-charcoal-500 hover:text-charcoal-800 underline">
-                  Reset Variables
-                </button>
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-3 pt-1">
+            <div class="md:col-span-4 space-y-1">
+              <label for="promptCategorySelect" class="block text-[11px] font-mono uppercase tracking-wider text-charcoal-700 font-bold">Main Category</label>
+              <select id="promptCategorySelect" class="w-full bg-sand-50 border border-sand-300 text-charcoal-900 text-xs rounded-2xl px-3.5 py-2.5 font-mono focus:outline-none focus:bg-white focus:ring-2 focus:ring-charcoal-900 cursor-pointer shadow-sm transition-all"></select>
+            </div>
+            <div class="md:col-span-8 space-y-1">
+              <div class="flex items-center justify-between">
+                <label for="promptPresetSelect" class="block text-[11px] font-mono uppercase tracking-wider text-charcoal-700 font-bold">2. Sub-Category Prompt Template</label>
+                <span id="promptPresetDesc" class="text-[11px] text-teal-700 font-mono truncate max-w-xs font-semibold"></span>
+              </div>
+              <div class="flex items-center gap-2">
+                <select id="promptPresetSelect" class="flex-1 bg-sand-50 border border-sand-300 text-charcoal-900 text-xs rounded-2xl px-3.5 py-2.5 font-mono focus:outline-none focus:bg-white focus:ring-2 focus:ring-charcoal-900 cursor-pointer shadow-sm transition-all"></select>
+                <button id="favPromptBtn" type="button" title="Save to Favorites" class="px-3 py-2.5 rounded-2xl border border-sand-300 bg-white hover:bg-sand-50 text-charcoal-400 hover:text-amber-500 text-sm transition-all shadow-sm active:scale-95">☆</button>
+                <button id="togglePromptPreviewBtn" type="button" class="px-3.5 py-2.5 rounded-2xl border border-sand-300 bg-white hover:bg-sand-50 text-charcoal-800 text-xs font-mono font-bold transition-all shadow-sm shrink-0 active:scale-95">👁 Preview</button>
               </div>
             </div>
-            <div id="placeholderInputsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <!-- Populated dynamically for each [PLACEHOLDER] -->
+          </div>
+
+          <div id="promptPreviewPanel" class="bg-sand-50 border border-sand-200 rounded-2xl p-4 space-y-3 shadow-inner">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span id="previewCategoryBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-teal-50 text-teal-700 border border-teal-200">Prompt Engineering</span>
+                <span id="previewKindBadge" class="text-[11px] font-mono text-charcoal-500 font-medium">Core framework</span>
+                <div id="previewTagsContainer" class="flex items-center gap-1 flex-wrap"></div>
+              </div>
+              <div class="flex items-center gap-2">
+                <label class="text-[11px] font-mono text-charcoal-500 font-semibold">Placement:</label>
+                <select id="promptPlacementMode" class="bg-white border border-sand-300 text-charcoal-900 text-[11px] rounded-xl px-2.5 py-1.5 font-mono focus:outline-none focus:ring-2 focus:ring-charcoal-900 cursor-pointer shadow-sm">
+                  <option value="split">Smart Split (Framework → Prefix, Task → Suffix)</option>
+                  <option value="prefix">Full Prompt in Prefix Only</option>
+                  <option value="suffix">Full Prompt in Suffix Only</option>
+                </select>
+              </div>
+            </div>
+
+            <p id="previewFullDesc" class="text-xs text-charcoal-700 leading-relaxed"></p>
+
+            <div id="placeholderVariablesBox" class="hidden pt-3 border-t border-sand-200 space-y-2">
+              <div class="flex items-center justify-between flex-wrap gap-2">
+                <span class="text-[11px] font-mono font-bold uppercase tracking-wider text-teal-700">⚡ Quick-Fill Prompt Variables</span>
+                <div class="flex items-center gap-3">
+                  <button id="autoFillVariablesBtn" type="button" class="text-[11px] font-mono text-teal-600 hover:text-teal-700 font-bold underline flex items-center gap-1">⚡ Auto-Fill from Scanned Repo</button>
+                  <button id="resetPlaceholdersBtn" type="button" class="text-[11px] font-mono text-charcoal-500 hover:text-charcoal-800 underline">Reset Variables</button>
+                </div>
+              </div>
+              <div id="placeholderInputsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+            </div>
+
+            <div id="rawPromptPreviewWrap" class="hidden pt-3 border-t border-sand-200 space-y-1.5">
+              <div class="flex items-center justify-between text-[11px] font-mono text-charcoal-500">
+                <span class="font-semibold">TEMPLATE PREVIEW (READ-ONLY)</span>
+                <button id="copyRawPromptBtn" type="button" class="text-teal-600 hover:text-teal-700 font-bold hover:underline">Copy Raw Template</button>
+              </div>
+              <pre id="rawPromptPreviewText" class="max-h-56 overflow-y-auto terminal-scroll p-3.5 rounded-xl bg-charcoal-950 text-charcoal-200 border border-charcoal-800 text-[11px] font-mono whitespace-pre-wrap leading-relaxed"></pre>
             </div>
           </div>
 
-          <!-- Raw Prompt Collapsible Code Preview -->
-          <div id="rawPromptPreviewWrap" class="hidden pt-3 border-t border-sand-200 space-y-1.5">
-            <div class="flex items-center justify-between text-[11px] font-mono text-charcoal-500">
-              <span class="font-semibold">TEMPLATE PREVIEW (READ-ONLY)</span>
-              <button id="copyRawPromptBtn" type="button" class="text-teal-600 hover:text-teal-700 font-bold hover:underline">Copy Raw Template</button>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+            <div class="bg-sand-50 border border-sand-200 rounded-2xl p-4 space-y-2">
+              <div class="flex items-center justify-between">
+                <label for="customStart" class="block text-xs font-mono font-bold uppercase tracking-wider text-charcoal-700">System Instructions (Prefix)</label>
+                <span class="text-[10px] font-mono text-charcoal-400">&lt;user_instructions&gt;</span>
+              </div>
+              <textarea id="customStart" rows="6" class="w-full bg-white border border-sand-300 rounded-xl p-3 text-xs text-charcoal-900 placeholder-charcoal-400 focus:outline-none focus:ring-2 focus:ring-charcoal-900 font-mono leading-relaxed resize-y shadow-sm"></textarea>
             </div>
-            <pre id="rawPromptPreviewText" class="max-h-56 overflow-y-auto terminal-scroll p-3.5 rounded-xl bg-charcoal-950 text-charcoal-200 border border-charcoal-800 text-[11px] font-mono whitespace-pre-wrap leading-relaxed"></pre>
+
+            <div class="bg-sand-50 border border-sand-200 rounded-2xl p-4 space-y-2">
+              <div class="flex items-center justify-between">
+                <label for="customEnd" class="block text-xs font-mono font-bold uppercase tracking-wider text-charcoal-700">Specific Task (Suffix)</label>
+                <span class="text-[10px] font-mono text-charcoal-400">&lt;user_prompt&gt;</span>
+              </div>
+              <textarea id="customEnd" rows="6" placeholder="e.g. Based on the code above, help me implement..." class="w-full bg-white border border-sand-300 rounded-xl p-3 text-xs text-charcoal-900 placeholder-charcoal-400 focus:outline-none focus:ring-2 focus:ring-charcoal-900 font-mono leading-relaxed resize-y shadow-sm"></textarea>
+            </div>
           </div>
         </div>
+      </section>
 
-        <!-- Editable Output Textareas (Prefix & Suffix) -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-          <div class="bg-sand-50 border border-sand-200 rounded-2xl p-4 space-y-2">
+      <!-- CARD 3: Clean Files & Attachments Explorer -->
+      <section class="bg-white border border-black/[0.03] rounded-[26px] overflow-hidden shadow-soft-card">
+        <div class="p-4 bg-sand-50/80 border-b border-sand-200 space-y-3">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div class="relative flex-1 max-w-md">
+              <svg class="w-4 h-4 text-charcoal-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              <input type="text" id="fileSearch" placeholder="Search files or extensions..." class="w-full pl-10 pr-4 py-2 bg-white border border-sand-300 rounded-2xl text-xs text-charcoal-900 placeholder-charcoal-400 focus:outline-none focus:ring-2 focus:ring-charcoal-900 font-mono transition-all" />
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <button id="viewModeBtn" type="button" class="px-3.5 py-2 rounded-xl border border-sand-300 bg-white hover:bg-sand-50 text-charcoal-700 font-semibold transition-all shadow-sm active:scale-95 flex items-center gap-1.5" title="Toggle between Grouped by Folder and Flat List view">
+                <span>📁 Grouped</span>
+              </button>
+              <button id="toggleAllBtn" type="button" class="px-3.5 py-2 rounded-xl border border-sand-300 bg-white hover:bg-sand-50 text-charcoal-700 font-semibold transition-all shadow-sm active:scale-95">
+                Deselect All
+              </button>
+            </div>
+          </div>
+
+          <!-- Folder Quick-Filter / Selection Bar -->
+          <div id="folderFilterBar" class="hidden flex-col gap-2 pt-2 border-t border-sand-200/70 text-xs">
             <div class="flex items-center justify-between">
-              <label for="customStart" class="block text-xs font-mono font-bold uppercase tracking-wider text-charcoal-700">
-                User Instructions / System Context (Prefix)
-              </label>
-              <span class="text-[10px] font-mono text-charcoal-400">&lt;user_instructions&gt;</span>
+              <div class="flex items-center gap-1.5 text-charcoal-700 font-semibold">
+                <span>📁</span>
+                <span>Folders</span>
+                <span id="folderCountBadge" class="text-[10px] font-mono bg-sand-200 text-charcoal-700 px-2 py-0.5 rounded-full border border-sand-300"></span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button id="selectAllFoldersBtn" type="button" class="text-teal-600 hover:text-teal-700 font-semibold hover:underline text-[11px]">Select All</button>
+                <span class="text-sand-300">•</span>
+                <button id="deselectAllFoldersBtn" type="button" class="text-charcoal-500 hover:text-charcoal-700 hover:underline text-[11px]">Deselect All</button>
+                <span class="text-sand-300">•</span>
+                <button id="expandAllFoldersBtn" type="button" class="text-teal-600 hover:text-teal-700 font-semibold hover:underline text-[11px]">Expand</button>
+                <span class="text-sand-300">•</span>
+                <button id="collapseAllFoldersBtn" type="button" class="text-charcoal-500 hover:text-charcoal-700 hover:underline text-[11px]">Collapse</button>
+              </div>
             </div>
-            <textarea id="customStart" rows="6" class="w-full bg-white border border-sand-300 rounded-xl p-3 text-xs text-charcoal-900 placeholder-charcoal-400 focus:outline-none focus:ring-2 focus:ring-charcoal-900 font-mono leading-relaxed resize-y shadow-sm"></textarea>
-          </div>
-
-          <div class="bg-sand-50 border border-sand-200 rounded-2xl p-4 space-y-2">
-            <div class="flex items-center justify-between">
-              <label for="customEnd" class="block text-xs font-mono font-bold uppercase tracking-wider text-charcoal-700">
-                Specific Task / Goal (Suffix)
-              </label>
-              <span class="text-[10px] font-mono text-charcoal-400">&lt;user_prompt&gt;</span>
-            </div>
-            <textarea id="customEnd" rows="6" placeholder="e.g. Based on the code above, help me implement..." class="w-full bg-white border border-sand-300 rounded-xl p-3 text-xs text-charcoal-900 placeholder-charcoal-400 focus:outline-none focus:ring-2 focus:ring-charcoal-900 font-mono leading-relaxed resize-y shadow-sm"></textarea>
+            <div id="folderPillsContainer" class="flex flex-wrap items-center gap-2"></div>
           </div>
         </div>
-      </div>
 
-      <!-- Action Buttons Bar -->
-      <div class="bg-white border border-sand-200 rounded-[26px] p-5 shadow-soft-card flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div class="flex items-center gap-3 w-full sm:w-auto">
-          <button id="generateBtn" type="button" class="w-full sm:w-auto px-7 py-3.5 bg-charcoal-900 hover:bg-charcoal-800 text-sand-50 font-extrabold text-sm rounded-2xl shadow-md flex items-center justify-center gap-2.5 transition-all active:scale-[0.98]">
-            <svg class="w-4 h-4 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-            </svg>
-            Download Context File
-          </button>
+        <div id="fileList" class="p-3.5 max-h-[28rem] overflow-y-auto light-scroll space-y-2 bg-sand-50/30"></div>
+      </section>
 
-          <button id="copyBtn" type="button" class="w-full sm:w-auto px-6 py-3.5 bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm rounded-2xl shadow-sm flex items-center justify-center gap-2 transition-all active:scale-[0.98]">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-            </svg>
-            Copy
+      <!-- Export & Backup Utilities Bar -->
+      <section class="bg-white border border-black/[0.03] rounded-[26px] p-4 shadow-soft-card flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+          <button id="generateBtn" type="button" class="flex-1 sm:flex-none px-5 py-2.5 bg-charcoal-900 hover:bg-charcoal-800 text-sand-50 font-bold text-xs rounded-2xl shadow-sm flex items-center justify-center gap-2 transition-all active:scale-[0.98]">
+            ⬇ Download File
           </button>
+          <button id="copyBtn" type="button" class="flex-1 sm:flex-none px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-2xl shadow-sm flex items-center justify-center gap-2 transition-all active:scale-[0.98]">
+            📋 Copy for AI
+          </button>
+          <button id="btnSplitParts" type="button" class="px-4 py-2.5 bg-sand-50 hover:bg-sand-200 text-charcoal-800 border border-sand-300 font-bold text-xs rounded-2xl flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]">
+            🧩 Split Parts
+          </button>
+          <span id="autoSplitHintPill" class="hidden px-2.5 py-1 rounded-full bg-amberSand-bg border border-amberSand-border text-amber-800 text-[10px] font-bold">
+            Large repo — click Split Parts to copy cleanly in chunks
+          </span>
         </div>
 
-        <div class="w-full sm:w-auto flex justify-end">
-          <button id="telegramBtn" type="button" class="w-full sm:w-auto px-5 py-3.5 bg-sand-50 hover:bg-sand-100 text-charcoal-700 hover:text-charcoal-900 font-semibold text-xs rounded-2xl border border-sand-300 shadow-sm flex items-center justify-center gap-2 transition-all active:scale-[0.98]">
-            <svg class="w-4 h-4 text-sky-500" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.19-.08-.05-.19-.02-.27 0-.12.03-2.02 1.28-5.71 3.77-.54.37-1.03.55-1.47.54-.48-.01-1.4-.27-2.09-.49-.84-.27-1.52-.42-1.46-.88.03-.24.38-.49 1.03-.75 4.05-1.76 6.75-2.92 8.1-3.48 3.85-1.6 4.65-1.88 5.17-1.89.11 0 .37.03.54.17.14.12.18.28.2.45-.02.07-.02.19-.04.33z" />
-            </svg>
-            Relay to Telegram Backup
-          </button>
-        </div>
+        <button id="telegramBtn" type="button" class="w-full sm:w-auto px-4 py-2.5 bg-sand-50 hover:bg-sand-100 text-charcoal-700 hover:text-charcoal-900 font-semibold text-xs rounded-2xl border border-sand-300 flex items-center justify-center gap-2 transition-all active:scale-[0.98]">
+          <span>✈</span> Telegram Backup
+        </button>
+      </section>
+
+      <!-- Multi-Part Copy Bar -->
+      <div id="chunkCopyBar" class="hidden bg-white border border-sand-200 rounded-[22px] p-4 shadow-soft-card flex flex-wrap items-center justify-between gap-3">
+        <div class="text-xs font-mono text-charcoal-700 font-bold" id="chunkCopyLabel">Multi-Part Context Ready:</div>
+        <div id="chunkButtonsWrap" class="flex flex-wrap items-center gap-2"></div>
       </div>
     </div>
+
+    <!-- Collapsible 1-Line Engine Activity Log Drawer -->
+    <details id="activityLogDrawer" class="bg-white border border-black/[0.04] rounded-[22px] shadow-soft-card overflow-hidden">
+      <summary class="px-5 py-3 flex items-center justify-between cursor-pointer select-none text-xs font-semibold text-charcoal-700 hover:bg-sand-50">
+        <span class="flex items-center gap-2 min-w-0">
+          <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+          <span class="shrink-0">Engine Activity Log</span>
+          <span id="latestLogPreview" class="font-mono text-[11px] font-normal text-charcoal-400 truncate max-w-md">Ready — everything stays on your device.</span>
+        </span>
+        <span class="text-[11px] text-teal-700 font-bold shrink-0 ml-2">Show / Hide</span>
+      </summary>
+      <div id="consoleOutput" class="p-4 h-40 font-mono text-xs terminal-scroll overflow-y-auto space-y-1 bg-charcoal-950 text-charcoal-300">
+        <div class="text-charcoal-500">Ready — drop a folder, ZIP, screenshot, or PDF to begin.</div>
+      </div>
+    </details>
   </main>
 
-  <!-- Code Preview Modal -->
+  <!-- Floating Bottom Action Pill Dock -->
+  <div id="floatingActionDock" class="hidden fixed bottom-5 inset-x-4 max-w-3xl mx-auto z-40">
+    <div class="rounded-full bg-white/95 backdrop-blur-md shadow-pill-dock border border-black/[0.06] px-4 py-2.5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <span id="dockStatusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
+        <div class="min-w-0">
+          <div class="text-xs font-extrabold text-charcoal-900 truncate" id="dockTokenSummary">0 tokens • 0 files</div>
+          <div class="text-[10px] font-medium text-charcoal-500 truncate" id="dockFitSub">Ready to paste into AI</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="dockPreviewBtn" type="button" class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-sand-100 hover:bg-sand-200 text-charcoal-800 text-xs font-bold transition-all active:scale-95">
+          👁 Preview
+        </button>
+        <button id="dockDownloadBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-sand-100 hover:bg-sand-200 text-charcoal-900 text-xs font-bold transition-all active:scale-95" title="Download context file">
+          ⬇ Save
+        </button>
+        <button id="dockCopyBtn" type="button" class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-teal-600 hover:bg-teal-700 text-white text-xs font-extrabold shadow-md transition-all active:scale-95">
+          📋 Copy for AI
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none max-w-sm"></div>
+
+  <!-- Code & Full Output Preview Modal -->
   <div id="previewModal" class="hidden fixed inset-0 z-50 bg-charcoal-900/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white border border-sand-200 rounded-[32px] max-w-4xl w-full max-h-[85vh] flex flex-col shadow-modal-sheet overflow-hidden">
-      <div class="px-6 py-4 bg-sand-50 border-b border-sand-200 flex items-center justify-between">
+      <div class="px-6 py-4 bg-sand-50 border-b border-sand-200 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
           <span id="previewTitle" class="font-mono text-sm font-bold text-charcoal-900 truncate">preview.js</span>
-          <span id="previewModeBadge" class="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold uppercase bg-charcoal-900 text-sand-50">FULL</span>
+          <span id="previewModeBadge" class="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold uppercase bg-charcoal-900 text-sand-50 shrink-0">FULL</span>
         </div>
-        <button id="closePreviewBtn" type="button" class="text-charcoal-400 hover:text-charcoal-900 p-1.5 rounded-xl hover:bg-sand-200 transition-colors" aria-label="Close Preview Modal">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="previewCopyBtn" type="button" class="px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition-all active:scale-95">
+            📋 Copy
+          </button>
+          <button id="closePreviewBtn" type="button" class="text-charcoal-400 hover:text-charcoal-900 p-1.5 rounded-xl hover:bg-sand-200 transition-colors" aria-label="Close Preview Modal">✕</button>
+        </div>
       </div>
       <div class="p-4 flex-1 overflow-y-auto terminal-scroll bg-charcoal-950">
         <pre id="previewCode" class="font-mono text-xs text-charcoal-200 whitespace-pre leading-relaxed"></pre>
@@ -571,12 +676,12 @@
           <select id="newPromptCategory" class="w-full bg-sand-50 border border-sand-300 rounded-xl px-3.5 py-2.5 text-charcoal-900 font-mono focus:outline-none focus:bg-white focus:ring-2 focus:ring-charcoal-900 shadow-sm cursor-pointer">
             <option value="Prompt Engineering">Prompt Engineering</option>
             <option value="Production Safety">Production Safety</option>
-            <option value="Planning & Architecture">Planning & Architecture</option>
+            <option value="Planning & Architecture">Planning &amp; Architecture</option>
             <option value="Code Quality">Code Quality</option>
-            <option value="Testing & QA">Testing & QA</option>
-            <option value="Security & Performance">Security & Performance</option>
-            <option value="DevOps & Reliability">DevOps & Reliability</option>
-            <option value="Research & Documentation">Research & Documentation</option>
+            <option value="Testing & QA">Testing &amp; QA</option>
+            <option value="Security & Performance">Security &amp; Performance</option>
+            <option value="DevOps & Reliability">DevOps &amp; Reliability</option>
+            <option value="Research & Documentation">Research &amp; Documentation</option>
           </select>
         </div>
         <div>
@@ -595,15 +700,47 @@
     </div>
   </div>
 
-  <!-- Footer -->
-  <footer class="border-t border-sand-200/80 py-6 text-center text-xs text-charcoal-500">
-    <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-      <div>AICodeDrop v2.6 • SandSquircle Edition • Optimized for Netlify Free Tier</div>
-      <div class="flex items-center gap-4">
-        <span>No servers store your code</span>
-        <span>•</span>
-        <a href="https://github.com/akbar-shaik/AICodeDrop" target="_blank" rel="noopener noreferrer" class="hover:text-charcoal-800 underline font-semibold">Open Source</a>
+  <!-- Git Diff / Patch Modal -->
+  <div id="diffModal" class="hidden fixed inset-0 z-50 bg-charcoal-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white border border-sand-200 rounded-[32px] max-w-2xl w-full flex flex-col shadow-modal-sheet overflow-hidden">
+      <div class="px-6 py-4 bg-sand-50 border-b border-sand-200 flex items-center justify-between">
+        <div>
+          <span class="font-mono text-sm font-bold text-charcoal-900">± Git Diff / Patch Context</span>
+          <p class="text-[11px] text-charcoal-500">Paste a unified `git diff` to highlight changed files and include them automatically.</p>
+        </div>
+        <button id="closeDiffModalBtn" type="button" class="text-charcoal-400 hover:text-charcoal-900 p-1.5 rounded-xl hover:bg-sand-200" aria-label="Close Git Diff Modal">✕</button>
       </div>
+      <div class="p-6 space-y-3 text-xs">
+        <textarea id="diffInputTextarea" rows="10" placeholder="diff --git a/src/js/app.js b/src/js/app.js&#10;--- a/src/js/app.js&#10;+++ b/src/js/app.js&#10;@@ -1,3 +1,4 @@" class="w-full bg-sand-50 border border-sand-300 rounded-2xl p-3.5 text-charcoal-900 font-mono focus:outline-none focus:bg-white focus:ring-2 focus:ring-charcoal-900 shadow-sm"></textarea>
+        <div id="diffStatsLabel" class="text-[11px] font-mono text-charcoal-500"></div>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div class="flex items-center gap-2">
+            <button id="btnClearDiff" type="button" class="px-3.5 py-2 rounded-xl border border-sand-300 bg-sand-50 text-charcoal-700 font-mono hover:bg-sand-100">Clear Diff</button>
+            <button id="btnDiffFocusMode" type="button" class="px-3.5 py-2 rounded-xl bg-amberSand-bg border border-amberSand-border text-amber-800 font-mono font-bold hover:bg-amber-100">🎯 Diff Focus Mode</button>
+          </div>
+          <button id="btnApplyDiff" type="button" class="px-5 py-2.5 rounded-xl bg-charcoal-900 hover:bg-charcoal-800 text-sand-50 font-mono font-bold shadow-sm active:scale-95">Apply Diff</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Command Palette Modal (Cmd+K / Ctrl+K) -->
+  <div id="cmdPaletteModal" class="hidden fixed inset-0 z-[55] bg-charcoal-900/50 backdrop-blur-sm flex items-start justify-center pt-20 p-4">
+    <div class="bg-white border border-sand-200 rounded-[32px] max-w-xl w-full flex flex-col shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-sand-200 flex items-center gap-3">
+        <span class="text-teal-600 font-mono font-bold text-sm">⌘K</span>
+        <input id="cmdPaletteInput" type="text" placeholder="Search files, actions, or PromptShelf presets..." class="flex-1 bg-transparent text-sm text-charcoal-900 placeholder-charcoal-400 font-mono focus:outline-none" autocomplete="off" />
+        <button id="closeCmdPaletteBtn" type="button" class="text-charcoal-400 hover:text-charcoal-900 px-2 py-1 text-xs font-mono rounded-lg bg-sand-100">ESC</button>
+      </div>
+      <div id="cmdPaletteResults" class="max-h-80 overflow-y-auto light-scroll p-2 space-y-1"></div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="border-t border-black/[0.04] py-5 text-center text-xs text-charcoal-500">
+    <div class="max-w-5xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
+      <div>AICodeDrop v3.0 • Runs 100% in your browser</div>
+      <a href="https://github.com/akbar-shaik/AICodeDrop" target="_blank" rel="noopener noreferrer" class="hover:text-charcoal-900 underline font-semibold">Open Source on GitHub</a>
     </div>
   </footer>
 

@@ -17,12 +17,41 @@ import {
   scanFileList,
   sanitizeSecrets,
   computeContentHash,
+  compileGitignore,
+  isZeroValueSink,
+  isDefaultIgnoredDir,
+  isEligibleFile,
   MANIFEST_FILENAMES,
   getExtension,
   getFileDirectory,
   groupFilesByDirectory,
   getFolderSelectionState
 } from './scanner.js';
+
+import {
+  isOcrSupportedFile,
+  isPdfFile,
+  extractImageOcr,
+  extractPdfContent
+} from './ocrEngine.js';
+
+import {
+  parseGitHubUrl,
+  fetchGitHubRepo,
+  extractZipArchive
+} from './remoteIngestion.js';
+
+import {
+  autoFitToBudget,
+  buildDependencyGraph,
+  computeBlastRadius,
+  splitContextIntoChunks
+} from './budgeter.js';
+
+import {
+  parseUnifiedDiff,
+  matchDiffFilesToWorkspace
+} from './diffContext.js';
 
 import {
   optimizeContent
@@ -79,6 +108,13 @@ const state = {
   isWorkerTokenizing: false,
   viewMode: 'grouped', // 'grouped' | 'flat'
   collapsedFolders: new Set(),
+  targetBudgetTokens: 120000,
+  dependencyGraph: {},
+  chunks: [],
+  copiedChunks: new Set(),
+  focusSnapshot: null,
+  recentDiff: null,
+  workerRequestId: 0,
   promptLibrary: {
     selectedCategory: 'Planning & Architecture',
     selectedPromptId: 'existing-project-plan',
@@ -146,6 +182,136 @@ const previewModeBadge = document.getElementById('previewModeBadge');
 const previewCode = document.getElementById('previewCode');
 const closePreviewBtn = document.getElementById('closePreviewBtn');
 
+// v3.0 Multimodal, Remote, Budget & Chunker Elements
+const btnAddAttachment = document.getElementById('btnAddAttachment');
+const attachmentInput = document.getElementById('attachmentInput');
+const githubFetchBar = document.getElementById('githubFetchBar');
+const githubUrlInput = document.getElementById('githubUrlInput');
+const btnFetchGitHub = document.getElementById('btnFetchGitHub');
+const ingestionStatusPill = document.getElementById('ingestionStatusPill');
+const ingestionStatusText = document.getElementById('ingestionStatusText');
+const budgetPresetPills = document.getElementById('budgetPresetPills');
+const btnAutoFitBudget = document.getElementById('btnAutoFitBudget');
+const btnResetFocus = document.getElementById('btnResetFocus');
+const btnSplitParts = document.getElementById('btnSplitParts');
+const chunkCopyBar = document.getElementById('chunkCopyBar');
+const chunkCopyLabel = document.getElementById('chunkCopyLabel');
+const chunkButtonsWrap = document.getElementById('chunkButtonsWrap');
+const toastContainer = document.getElementById('toastContainer');
+const tokenHeatmapWrap = document.getElementById('tokenHeatmapWrap');
+const tokenHeatmapBar = document.getElementById('tokenHeatmapBar');
+const heatmapHoverLabel = document.getElementById('heatmapHoverLabel');
+const btnOpenDiffModal = document.getElementById('btnOpenDiffModal');
+const diffActiveDot = document.getElementById('diffActiveDot');
+const diffModal = document.getElementById('diffModal');
+const closeDiffModalBtn = document.getElementById('closeDiffModalBtn');
+const diffInputTextarea = document.getElementById('diffInputTextarea');
+const diffStatsLabel = document.getElementById('diffStatsLabel');
+const btnApplyDiff = document.getElementById('btnApplyDiff');
+const btnClearDiff = document.getElementById('btnClearDiff');
+const btnDiffFocusMode = document.getElementById('btnDiffFocusMode');
+const btnOpenCmdPalette = document.getElementById('btnOpenCmdPalette');
+const cmdPaletteModal = document.getElementById('cmdPaletteModal');
+const cmdPaletteInput = document.getElementById('cmdPaletteInput');
+const cmdPaletteResults = document.getElementById('cmdPaletteResults');
+const closeCmdPaletteBtn = document.getElementById('closeCmdPaletteBtn');
+
+// v3.0 UX Redesign Elements (Stepper, Demo, Friendly Readiness, Floating Dock, Global Drop)
+const latestLogPreview = document.getElementById('latestLogPreview');
+const btnLoadDemo = document.getElementById('btnLoadDemo');
+const btnLoadDemoHero = document.getElementById('btnLoadDemoHero');
+const dropZoneSection = document.getElementById('dropZoneSection');
+const loadedProjectBanner = document.getElementById('loadedProjectBanner');
+const loadedBannerName = document.getElementById('loadedBannerName');
+const loadedBannerCount = document.getElementById('loadedBannerCount');
+const btnToggleDropzone = document.getElementById('btnToggleDropzone');
+const btnBannerReset = document.getElementById('btnBannerReset');
+const btnClearWorkspace = document.getElementById('btnClearWorkspace');
+const step1Pill = document.getElementById('step1Pill');
+const step2Pill = document.getElementById('step2Pill');
+const step3Pill = document.getElementById('step3Pill');
+const friendlyFitHeadline = document.getElementById('friendlyFitHeadline');
+const outputSettingsBadge = document.getElementById('outputSettingsBadge');
+const quickGoalGrid = document.getElementById('quickGoalGrid');
+const quickTaskInput = document.getElementById('quickTaskInput');
+const btnTogglePromptStudio = document.getElementById('btnTogglePromptStudio');
+const promptStudioBody = document.getElementById('promptStudioBody');
+const promptStudioChevron = document.getElementById('promptStudioChevron');
+const autoSplitHintPill = document.getElementById('autoSplitHintPill');
+const floatingActionDock = document.getElementById('floatingActionDock');
+const dockStatusDot = document.getElementById('dockStatusDot');
+const dockTokenSummary = document.getElementById('dockTokenSummary');
+const dockFitSub = document.getElementById('dockFitSub');
+const dockPreviewBtn = document.getElementById('dockPreviewBtn');
+const dockDownloadBtn = document.getElementById('dockDownloadBtn');
+const dockCopyBtn = document.getElementById('dockCopyBtn');
+const previewCopyBtn = document.getElementById('previewCopyBtn');
+const globalDropOverlay = document.getElementById('globalDropOverlay');
+
+function formatCompactTokens(n = 0) {
+  const num = Number(n) || 0;
+  if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`;
+  if (num >= 1000) return `${(num / 1000).toFixed(num >= 10000 ? 0 : 1)}k`;
+  return String(num);
+}
+
+function updateStepperState(hasFiles) {
+  if (!step1Pill || !step2Pill || !step3Pill) return;
+  step1Pill.className = `step-pill ${hasFiles ? 'step-done' : 'step-active'} inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border transition-all`;
+  step2Pill.className = `step-pill ${hasFiles ? 'step-active' : ''} inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border transition-all`;
+  step3Pill.className = `step-pill ${hasFiles ? 'step-active' : ''} inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border transition-all`;
+}
+
+function updateOutputSettingsBadge() {
+  if (!outputSettingsBadge) return;
+  const fmt = (formatSelect?.value || state.outputFormat) === 'xml' ? 'XML' : 'Plain Text';
+  const sec = state.options.sanitize ? 'Secrets Hidden ✓' : 'Secrets Unredacted';
+  outputSettingsBadge.textContent = `(${fmt} • ${sec})`;
+}
+
+function showLoadedBanner(collapseDropzone = true) {
+  const hasFiles = state.files.size > 0;
+  if (loadedProjectBanner) {
+    loadedProjectBanner.classList.toggle('hidden', !hasFiles);
+  }
+  if (loadedBannerName) loadedBannerName.textContent = state.folderName || 'project';
+  if (loadedBannerCount) loadedBannerCount.textContent = `(${state.files.size} file${state.files.size === 1 ? '' : 's'})`;
+  if (dropZoneSection && hasFiles && collapseDropzone) {
+    dropZoneSection.classList.add('hidden');
+  } else if (dropZoneSection && !hasFiles) {
+    dropZoneSection.classList.remove('hidden');
+  }
+  updateStepperState(hasFiles);
+}
+
+function showToast(msg, type = 'info') {
+  if (!toastContainer) return;
+  const el = document.createElement('div');
+  const tone =
+    type === 'success' ? 'bg-emeraldMint-bg text-emerald-800 border-emeraldMint-border' :
+    type === 'warn' ? 'bg-amberSand-bg text-amber-800 border-amberSand-border' :
+    type === 'error' ? 'bg-crimsonCoral-bg text-rose-800 border-crimsonCoral-border' :
+    'bg-white text-charcoal-900 border-sand-300';
+  el.className = `toast-enter pointer-events-auto px-4 py-2.5 rounded-2xl border shadow-soft-card-hover text-xs font-mono font-semibold ${tone}`;
+  el.textContent = msg;
+  toastContainer.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transition = 'opacity 0.25s ease';
+    setTimeout(() => el.remove(), 260);
+  }, 3600);
+}
+
+function setIngestionStatus(text) {
+  if (!ingestionStatusPill || !ingestionStatusText) return;
+  if (!text) {
+    ingestionStatusPill.classList.add('hidden');
+    return;
+  }
+  ingestionStatusText.textContent = text;
+  ingestionStatusPill.classList.remove('hidden');
+}
+
 /**
  * Terminal Logger with color and timestamp
  */
@@ -197,6 +363,7 @@ function log(msg, type = 'info') {
   line.appendChild(textSpan);
   consoleOutput.appendChild(line);
   consoleOutput.scrollTop = consoleOutput.scrollHeight;
+  if (latestLogPreview) latestLogPreview.textContent = msg;
 }
 
 /**
@@ -228,6 +395,18 @@ function resetState() {
     folderFilterBar.classList.remove('flex');
   }
   if (folderCountBadge) folderCountBadge.textContent = '';
+  if (selectionArea) selectionArea.classList.add('hidden');
+  if (floatingActionDock) floatingActionDock.classList.add('hidden');
+  if (loadedProjectBanner) loadedProjectBanner.classList.add('hidden');
+  if (dropZoneSection) dropZoneSection.classList.remove('hidden');
+  if (autoSplitHintPill) autoSplitHintPill.classList.add('hidden');
+  if (chunkCopyBar) chunkCopyBar.classList.add('hidden');
+  if (btnResetFocus) btnResetFocus.classList.add('hidden');
+  if (diffActiveDot) diffActiveDot.classList.add('hidden');
+  state.focusSnapshot = null;
+  state.recentDiff = null;
+  state.chunks = [];
+  updateStepperState(false);
   updateBudgetDashboard();
 }
 
@@ -312,7 +491,7 @@ function updateBudgetDashboard() {
     overheadTokensDisplay.textContent = `(${codeTokens.toLocaleString()} code + ${overheadTokens.toLocaleString()} prompt/XML overhead)`;
   }
   if (selectedFilesCount) {
-    selectedFilesCount.textContent = `${selectedCount} / ${state.files.size} selected`;
+    selectedFilesCount.textContent = `${selectedCount} / ${state.files.size} files`;
   }
   if (totalSizeDisplay) {
     totalSizeDisplay.textContent = formatBytes(totalSizeBytes);
@@ -324,6 +503,53 @@ function updateBudgetDashboard() {
   if (tokenStatusText) {
     tokenStatusText.textContent = budget.statusText;
   }
+
+  // Friendly plain-English readiness pill
+  let friendlyText = '✓ Ready for ChatGPT, Claude & Gemini';
+  let friendlyClass = 'bg-emeraldMint-bg text-emerald-800 border-emeraldMint-border';
+  let dockDotColor = 'bg-emerald-500';
+  let dockSub = 'Ready to paste into ChatGPT, Claude & Gemini';
+
+  if (totalTokens > MODEL_THRESHOLDS.CLAUDE_200K) {
+    friendlyText = '⚠ Very Large — Click "Auto-Shrink" or Split Parts';
+    friendlyClass = 'bg-amberSand-bg text-amber-800 border-amberSand-border';
+    dockDotColor = 'bg-amber-500';
+    dockSub = 'Very large — fits Gemini 1M or use Auto-Shrink';
+  } else if (totalTokens > MODEL_THRESHOLDS.GPT4O_128K) {
+    friendlyText = '✓ Fits Claude (200K) & Gemini (1M)';
+    friendlyClass = 'bg-indigo-50 text-indigo-800 border-indigo-200';
+    dockDotColor = 'bg-indigo-500';
+    dockSub = 'Fits Claude (200K) & Gemini (1M)';
+  } else if (totalTokens > MODEL_THRESHOLDS.STANDARD_32K) {
+    friendlyText = '✓ Fits GPT-4o, Claude & Gemini';
+    friendlyClass = 'bg-teal-50 text-teal-800 border-teal-200';
+    dockDotColor = 'bg-teal-600';
+    dockSub = 'Fits GPT-4o, Claude & Gemini';
+  }
+
+  if (friendlyFitHeadline) {
+    friendlyFitHeadline.textContent = friendlyText;
+    friendlyFitHeadline.className = `px-3 py-1 rounded-full text-xs font-bold border inline-flex items-center gap-1.5 ${friendlyClass}`;
+  }
+
+  // Floating Bottom Action Dock sync
+  if (floatingActionDock) {
+    floatingActionDock.classList.toggle('hidden', state.files.size === 0);
+  }
+  if (dockTokenSummary) {
+    dockTokenSummary.textContent = `${formatCompactTokens(totalTokens)} tokens • ${selectedCount} file${selectedCount === 1 ? '' : 's'}`;
+  }
+  if (dockFitSub) dockFitSub.textContent = dockSub;
+  if (dockStatusDot) dockStatusDot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${dockDotColor}`;
+
+  // Auto-split hint when context is likely > 120k chars (~30k+ tokens)
+  if (autoSplitHintPill) {
+    const isLarge = totalSizeBytes > 120000 || totalTokens > 30000;
+    autoSplitHintPill.classList.toggle('hidden', !isLarge || state.files.size === 0);
+  }
+
+  updateOutputSettingsBadge();
+  updateStepperState(state.files.size > 0);
 
   if (tokenTierBadge) {
     tokenTierBadge.className = `px-2.5 py-0.5 rounded-full text-xs font-semibold text-white ${budget.badgeColor}`;
@@ -362,14 +588,90 @@ function updateBudgetDashboard() {
       telegramBtn.title = 'Send context file to configured Telegram Chat';
     }
   }
+
+  renderTokenHeatmap();
+}
+
+const HEATMAP_COLORS = ['#0D9488', '#374151', '#F59E0B', '#6366F1', '#F43F5E', '#14B8A6', '#4B5563', '#94A3B8'];
+
+/**
+ * Renders the interactive 12px stacked horizontal Token Heatmap bar
+ * for the top 8 heaviest selected files. Clicking scrolls & pulses the row.
+ */
+function renderTokenHeatmap() {
+  if (!tokenHeatmapWrap || !tokenHeatmapBar) return;
+  const selected = Array.from(state.files.values()).filter((e) => e.selected && (e.tokens || 0) > 0);
+  if (selected.length === 0) {
+    tokenHeatmapWrap.classList.add('hidden');
+    return;
+  }
+
+  const totalCode = selected.reduce((sum, e) => sum + (e.tokens || 0), 0);
+  if (totalCode <= 0) {
+    tokenHeatmapWrap.classList.add('hidden');
+    return;
+  }
+
+  const sorted = [...selected].sort((a, b) => (b.tokens || 0) - (a.tokens || 0));
+  const top = sorted.slice(0, 8);
+  const otherTokens = sorted.slice(8).reduce((sum, e) => sum + (e.tokens || 0), 0);
+
+  tokenHeatmapBar.innerHTML = '';
+  top.forEach((entry, i) => {
+    const pct = Math.max(1.5, ((entry.tokens || 0) / totalCode) * 100);
+    const label = `${entry.path} • ${(entry.tokens || 0).toLocaleString()} tok • ${Math.round(((entry.tokens || 0) / totalCode) * 100)}%`;
+    const seg = document.createElement('div');
+    seg.className = 'heatmap-seg';
+    seg.style.width = `${pct}%`;
+    seg.style.backgroundColor = HEATMAP_COLORS[i % HEATMAP_COLORS.length];
+    seg.title = label;
+    seg.addEventListener('mouseenter', () => {
+      if (heatmapHoverLabel) heatmapHoverLabel.textContent = label;
+    });
+    seg.addEventListener('mouseleave', () => {
+      if (heatmapHoverLabel) heatmapHoverLabel.textContent = '';
+    });
+    seg.addEventListener('click', () => {
+      const targetRow = fileList?.querySelector(`[data-file-path="${CSS.escape(entry.path)}"]`);
+      if (targetRow) {
+        targetRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        targetRow.classList.remove('heatmap-pulse');
+        void targetRow.offsetWidth;
+        targetRow.classList.add('heatmap-pulse');
+      } else {
+        showToast(`${entry.path} (${(entry.tokens || 0).toLocaleString()} tokens)`, 'info');
+      }
+    });
+    tokenHeatmapBar.appendChild(seg);
+  });
+
+  if (otherTokens > 0) {
+    const pct = Math.max(1, (otherTokens / totalCode) * 100);
+    const otherSeg = document.createElement('div');
+    otherSeg.className = 'heatmap-seg';
+    otherSeg.style.width = `${pct}%`;
+    otherSeg.style.backgroundColor = '#CBD5E1';
+    const label = `${sorted.length - 8} other files • ${otherTokens.toLocaleString()} tok • ${Math.round((otherTokens / totalCode) * 100)}%`;
+    otherSeg.title = label;
+    otherSeg.addEventListener('mouseenter', () => {
+      if (heatmapHoverLabel) heatmapHoverLabel.textContent = label;
+    });
+    otherSeg.addEventListener('mouseleave', () => {
+      if (heatmapHoverLabel) heatmapHoverLabel.textContent = '';
+    });
+    tokenHeatmapBar.appendChild(otherSeg);
+  }
+
+  tokenHeatmapWrap.classList.remove('hidden');
 }
 
 /**
  * Triggers background Web Worker batch tokenization
  */
 function runWorkerBatchTokenization() {
-  if (state.isWorkerTokenizing || state.files.size === 0) return;
+  if (state.files.size === 0) return;
 
+  const reqId = ++state.workerRequestId;
   state.isWorkerTokenizing = true;
   if (tokenizerStatusBadge) {
     tokenizerStatusBadge.textContent = 'Calculating exact BPE (o200k)...';
@@ -384,6 +686,8 @@ function runWorkerBatchTokenization() {
   }
 
   batchCountTokensAsync(batch).then((results) => {
+    // Drop stale worker replies when a newer request is in flight
+    if (reqId !== state.workerRequestId) return;
     state.isWorkerTokenizing = false;
     let updatedCount = 0;
 
@@ -564,6 +868,7 @@ function syncFolderHeaderState(folderPath) {
  */
 function createFileRowElement(entry) {
   const row = document.createElement('div');
+  row.setAttribute('data-file-path', entry.path);
   row.className = `flex flex-col sm:flex-row sm:items-center justify-between p-3 rounded-2xl border border-sand-200 bg-white hover:border-sand-300 shadow-soft-card transition-all gap-2`;
 
   // Left section: checkbox + badges + path
@@ -598,9 +903,51 @@ function createFileRowElement(entry) {
     left.appendChild(dupBadge);
   }
 
+  // Attachment badge [OCR/PDF]
+  if (entry.isAttachment) {
+    const attBadge = document.createElement('span');
+    attBadge.className = 'px-2 py-0.5 text-[10px] uppercase font-mono font-bold rounded-lg bg-teal-50 text-teal-700 border border-teal-200';
+    attBadge.textContent = entry.attachmentMeta?.sourceType?.startsWith('pdf') ? 'PDF' : 'OCR';
+    attBadge.title = entry.attachmentMeta?.confidence
+      ? `OCR confidence: ${entry.attachmentMeta.confidence}%`
+      : entry.attachmentMeta?.pages ? `${entry.attachmentMeta.pages} pages extracted` : 'Extracted attachment';
+    left.appendChild(attBadge);
+  }
+
+  // Pin toggle indicator
+  if (entry.pinned) {
+    const pinDot = document.createElement('span');
+    pinDot.className = 'text-[11px]';
+    pinDot.textContent = '📌';
+    pinDot.title = 'Pinned (protected from Auto-Fit downgrade)';
+    left.appendChild(pinDot);
+  }
+
+  // Active Git Diff badge [DIFF]
+  if (entry.inDiff) {
+    const diffBadge = document.createElement('span');
+    diffBadge.className = 'px-2 py-0.5 text-[10px] uppercase font-mono font-bold rounded-lg bg-amberSand-bg text-amber-800 border border-amberSand-border';
+    diffBadge.textContent = 'DIFF';
+    diffBadge.title = 'Touched by active git diff';
+    left.appendChild(diffBadge);
+  }
+
   const pathLabel = document.createElement('span');
-  pathLabel.className = 'font-mono text-xs text-charcoal-800 truncate cursor-pointer hover:text-teal-700 transition-colors font-medium';
-  pathLabel.textContent = entry.path;
+  pathLabel.className = 'font-mono text-xs truncate cursor-pointer hover:text-teal-700 transition-colors';
+  const lastSlash = entry.path.lastIndexOf('/');
+  if (lastSlash !== -1) {
+    const dirSpan = document.createElement('span');
+    dirSpan.className = 'text-charcoal-400';
+    dirSpan.textContent = entry.path.slice(0, lastSlash + 1);
+    const fileSpan = document.createElement('span');
+    fileSpan.className = 'font-bold text-charcoal-900';
+    fileSpan.textContent = entry.path.slice(lastSlash + 1);
+    pathLabel.appendChild(dirSpan);
+    pathLabel.appendChild(fileSpan);
+  } else {
+    pathLabel.className = 'font-mono text-xs font-bold text-charcoal-900 truncate cursor-pointer hover:text-teal-700 transition-colors';
+    pathLabel.textContent = entry.path;
+  }
   pathLabel.title = entry.isDuplicateOf ? `Duplicate of ${entry.isDuplicateOf}` : `Click to preview: ${entry.path}`;
   pathLabel.addEventListener('click', () => openPreviewModal(entry));
 
@@ -608,23 +955,24 @@ function createFileRowElement(entry) {
 
   // Right section: Size + Tokens + Mode Segmented Selector + Preview Button
   const right = document.createElement('div');
-  right.className = 'flex items-center gap-3 shrink-0 self-end sm:self-auto';
+  right.className = 'flex items-center gap-2.5 shrink-0 self-end sm:self-auto';
 
-  // Token count badge
+  // Human-friendly token count badge
   const tokenBadge = document.createElement('span');
   tokenBadge.className = entry.isDuplicateOf
-    ? 'font-mono text-xs text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-lg font-semibold'
-    : 'font-mono text-xs text-charcoal-700 bg-sand-100 border border-sand-200 px-2 py-0.5 rounded-lg font-semibold';
-  tokenBadge.textContent = entry.isDuplicateOf ? `~5 tok (ref)` : `~${(entry.tokens || 0).toLocaleString()} tok`;
+    ? 'font-mono text-[11px] text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-lg font-bold'
+    : 'font-mono text-[11px] text-charcoal-700 bg-sand-100 border border-sand-200 px-2 py-0.5 rounded-lg font-bold';
+  tokenBadge.textContent = entry.isDuplicateOf ? `dup` : formatCompactTokens(entry.tokens || 0);
+  tokenBadge.title = entry.isDuplicateOf ? 'Identical duplicate (pointer reference only)' : `~${(entry.tokens || 0).toLocaleString()} tokens`;
 
-  // Mode Selector (Full | Comp | Skel | Dup)
+  // Mode Selector (Full | Compact | Outline | Dup)
   const modeGroup = document.createElement('div');
   modeGroup.className = 'inline-flex rounded-xl shadow-sm border border-sand-200 bg-sand-50 p-0.5 text-xs';
 
   const modes = [
-    { key: 'full', label: 'Full', title: 'Complete code' },
-    { key: 'compressed', label: 'Min', title: 'Comments stripped, SVG simplified & whitespace compressed' },
-    { key: 'skeleton', label: 'Skel', title: 'Signatures & structure only' }
+    { key: 'full', label: 'Full', title: 'Complete code (100% verbatim)' },
+    { key: 'compressed', label: 'Compact', title: 'Smart Compact — no comments, saves ~30%' },
+    { key: 'skeleton', label: 'Outline', title: 'Outline Only — signatures only, saves ~75%' }
   ];
 
   if (entry.isDuplicateOf) {
@@ -644,7 +992,8 @@ function createFileRowElement(entry) {
       if (entry.mode === m.key) return;
       entry.mode = m.key;
       processFileEntry(entry);
-      tokenBadge.textContent = entry.mode === 'duplicate' ? `~5 tok (ref)` : `~${entry.tokens.toLocaleString()} tok`;
+      tokenBadge.textContent = entry.mode === 'duplicate' ? 'dup' : formatCompactTokens(entry.tokens || 0);
+      tokenBadge.title = entry.mode === 'duplicate' ? 'Identical duplicate' : `~${(entry.tokens || 0).toLocaleString()} tokens`;
 
       Array.from(modeGroup.children).forEach((b, idx) => {
         b.className = `px-2.5 py-0.5 rounded-lg mode-btn font-mono text-[11px] ${
@@ -659,11 +1008,35 @@ function createFileRowElement(entry) {
     modeGroup.appendChild(btn);
   });
 
+  // Pin Button (protects file from Auto-Fit budget downgrade)
+  const pinBtn = document.createElement('button');
+  pinBtn.type = 'button';
+  pinBtn.className = `p-1 rounded-lg transition-all ${entry.pinned ? 'bg-amberSand-bg text-amber-700 border border-amberSand-border' : 'text-charcoal-400 hover:text-charcoal-900 hover:bg-sand-100'}`;
+  pinBtn.title = entry.pinned ? 'Unlock file' : 'Lock Full — prevents Auto-Shrink from compressing this file';
+  pinBtn.textContent = '📌';
+  pinBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    entry.pinned = !entry.pinned;
+    renderFileList();
+    showToast(entry.pinned ? `Locked Full: ${entry.path}` : `Unlocked: ${entry.path}`, 'info');
+  });
+
+  // Blast-Radius Focus Button
+  const focusBtn = document.createElement('button');
+  focusBtn.type = 'button';
+  focusBtn.className = 'text-charcoal-400 hover:text-teal-700 p-1 rounded-lg hover:bg-sand-100 transition-colors';
+  focusBtn.title = 'Focus Only Related Files — selects this file + its direct imports (Shift+Click for 2-hop)';
+  focusBtn.textContent = '🎯';
+  focusBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    applyBlastRadiusFocus(entry.path, e.shiftKey ? 2 : 1);
+  });
+
   // Preview Button
   const previewBtn = document.createElement('button');
   previewBtn.type = 'button';
   previewBtn.className = 'text-charcoal-400 hover:text-teal-700 p-1.5 rounded-lg hover:bg-sand-100 transition-colors';
-  previewBtn.title = 'Preview transformed code';
+  previewBtn.title = 'Preview file content';
   previewBtn.innerHTML = `
     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -674,6 +1047,8 @@ function createFileRowElement(entry) {
 
   right.appendChild(tokenBadge);
   right.appendChild(modeGroup);
+  right.appendChild(pinBtn);
+  right.appendChild(focusBtn);
   right.appendChild(previewBtn);
 
   row.appendChild(left);
@@ -706,6 +1081,21 @@ function renderFileList() {
   const fragment = document.createDocumentFragment();
 
   if (state.viewMode === 'flat') {
+    if (entries.length > 300) {
+      let idx = 0;
+      const batchSize = 150;
+      function renderBatch() {
+        const frag = document.createDocumentFragment();
+        const end = Math.min(idx + batchSize, entries.length);
+        for (; idx < end; idx++) {
+          frag.appendChild(createFileRowElement(entries[idx]));
+        }
+        fileList.appendChild(frag);
+        if (idx < entries.length) requestAnimationFrame(renderBatch);
+      }
+      renderBatch();
+      return;
+    }
     entries.forEach(entry => {
       fragment.appendChild(createFileRowElement(entry));
     });
@@ -1236,17 +1626,416 @@ async function processScannedFiles(filesMap, folderName, gitignoreContent) {
     log(`Content-hash deduplication identified ${duplicateCount} duplicate files. Referenced as zero-cost pointers!`, 'dedup');
   }
 
+  rebuildDependencyGraph();
   renderFileList();
   renderFolderPills();
   updateBudgetDashboard();
 
   if (selectionArea) {
     selectionArea.classList.remove('hidden');
-    selectionArea.scrollIntoView({ behavior: 'smooth' });
   }
+  showLoadedBanner(true);
 
   log(`Instant heuristic count ready. Triggering Web Worker for exact o200k BPE calculation...`, 'engine');
   runWorkerBatchTokenization();
+}
+
+/**
+ * Rebuilds bidirectional import/importedBy graph for Blast-Radius Focus & Auto-Fit priority scoring
+ */
+function rebuildDependencyGraph() {
+  const analyses = [];
+  for (const entry of state.files.values()) {
+    if (entry.isAttachment) continue;
+    analyses.push(analyzeFile(entry.path, entry.rawContent || ''));
+  }
+  state.dependencyGraph = buildDependencyGraph(analyses);
+}
+
+/**
+ * Filters remote (GitHub) or extracted (.zip) file paths before downloading/ingesting
+ */
+function shouldIgnoreRemotePath(rawPath) {
+  const parts = String(rawPath || '').replace(/\\/g, '/').split('/').filter(Boolean);
+  if (parts.length === 0) return true;
+  if (parts.slice(0, -1).some((d) => isDefaultIgnoredDir(d))) return true;
+  const fileName = parts[parts.length - 1];
+  if (isZeroValueSink(fileName)) return true;
+  return !isEligibleFile(fileName);
+}
+
+/**
+ * Ingests virtual { path, content } entries (from GitHub fetch or .zip extraction)
+ * applying .gitignore rules, secret sanitization, deduplication, and manifest extraction.
+ */
+async function ingestVirtualFiles(rawFiles, sourceLabel = 'archive') {
+  resetState();
+  state.folderName = sourceLabel.split('/').pop() || 'project';
+
+  const giMatch = rawFiles.find((f) => f.path.toLowerCase() === '.gitignore' || f.path.toLowerCase().endsWith('/.gitignore'));
+  const isGitIgnored = giMatch ? compileGitignore(giMatch.content) : () => false;
+  if (giMatch) log(`Applied .gitignore rules from ${sourceLabel}`, 'filter');
+
+  const seenHashes = new Map();
+  let dupCount = 0;
+
+  for (const item of rawFiles) {
+    if (isGitIgnored(item.path, false)) continue;
+    if (shouldIgnoreRemotePath(item.path)) continue;
+
+    const rawContent = item.content || '';
+    const baseName = item.path.split('/').pop().toLowerCase();
+    if (MANIFEST_FILENAMES.has(baseName)) {
+      state.manifestMap.set(item.path, rawContent);
+    }
+
+    const hash = computeContentHash(rawContent);
+    let isDuplicateOf = null;
+    let initialMode = 'full';
+    if (seenHashes.has(hash)) {
+      isDuplicateOf = seenHashes.get(hash);
+      initialMode = 'duplicate';
+      dupCount++;
+    } else {
+      seenHashes.set(hash, item.path);
+    }
+
+    const entry = {
+      path: item.path,
+      size: rawContent.length,
+      rawContent,
+      optimizedContent: '',
+      mode: initialMode,
+      isDuplicateOf,
+      tokens: initialMode === 'duplicate' ? 5 : 0,
+      selected: true
+    };
+    processFileEntry(entry);
+    state.files.set(item.path, entry);
+  }
+
+  if (dupCount > 0) log(`Deduplicated ${dupCount} identical files.`, 'dedup');
+  rebuildDependencyGraph();
+  renderFileList();
+  renderFolderPills();
+  updateBudgetDashboard();
+
+  if (selectionArea) {
+    selectionArea.classList.remove('hidden');
+  }
+  showLoadedBanner(true);
+  runWorkerBatchTokenization();
+  showToast(`Loaded ${state.files.size} files from ${sourceLabel}`, 'success');
+}
+
+/**
+ * 1-Click Built-In Sample Project for instant first-time exploration
+ */
+async function loadDemoWorkspace() {
+  const demoFiles = [
+    {
+      path: 'package.json',
+      content: JSON.stringify({ name: 'taskflow-demo', version: '1.0.0', dependencies: { express: '^4.19.0' } }, null, 2)
+    },
+    {
+      path: 'src/server.js',
+      content: `import express from 'express';\nimport { createTask, listTasks } from './tasks.js';\nimport { authMiddleware } from './auth.js';\n\nconst app = express();\napp.use(express.json());\napp.get('/api/tasks', authMiddleware, (req, res) => res.json(listTasks(req.user.id)));\napp.post('/api/tasks', authMiddleware, (req, res) => res.status(201).json(createTask(req.user.id, req.body)));\nexport default app;\n`
+    },
+    {
+      path: 'src/tasks.js',
+      content: `// In-memory store for demo\nconst store = [];\n\nexport function listTasks(userId) {\n  return store.filter((t) => t.userId === userId);\n}\n\nexport function createTask(userId, payload) {\n  const task = { id: String(Date.now()), userId, title: String(payload.title || '').trim(), done: false };\n  store.push(task);\n  return task;\n}\n`
+    },
+    {
+      path: 'src/auth.js',
+      content: `const DEMO_API_KEY = "sk-proj-demo1234567890abcdefghijklmnopqrstuv"; // Auto-redacted by AICodeDrop!\n\nexport function authMiddleware(req, res, next) {\n  const userId = req.headers['x-user-id'];\n  if (!userId) return res.status(401).json({ error: 'Unauthorized' });\n  req.user = { id: userId };\n  next();\n}\n`
+    },
+    {
+      path: 'README.md',
+      content: `# TaskFlow Demo\nSample project loaded in 1 click to test AICodeDrop's secret redaction, dependency focus, and token compression.\n`
+    }
+  ];
+  await ingestVirtualFiles(demoFiles, 'taskflow-demo');
+  showToast('Loaded sample project! Notice how the fake API key in src/auth.js was automatically hidden.', 'success');
+}
+
+/**
+ * Opens Preview Modal with the exact assembled XML or Plain Text context
+ */
+function openFullOutputPreview() {
+  const payload = generateContextPayload();
+  if (!payload) return;
+  state.activePreviewFile = null;
+  if (previewTitle) previewTitle.textContent = payload.fileName;
+  if (previewModeBadge) {
+    previewModeBadge.textContent = formatSelect?.value === 'text' ? 'TEXT' : 'XML';
+    previewModeBadge.className = 'px-2.5 py-0.5 rounded-full text-xs font-mono font-bold uppercase bg-teal-600 text-white shrink-0';
+  }
+  if (previewCode) {
+    const MAX_PREVIEW = 80000;
+    previewCode.textContent = payload.content.length > MAX_PREVIEW
+      ? `${payload.content.slice(0, MAX_PREVIEW)}\n\n/* ... Showing first 80,000 of ${payload.content.length.toLocaleString()} chars (download or Copy for full output) ... */`
+      : payload.content;
+  }
+  if (previewModal) previewModal.classList.remove('hidden');
+}
+
+/**
+ * Extracts text from dropped/pasted images (OCR) and PDFs (native + OCR fallback)
+ * and adds them as virtual attachment entries with secret sanitization.
+ */
+async function ingestAttachmentFiles(attachmentEntries) {
+  if (!attachmentEntries || attachmentEntries.length === 0) return;
+  let added = 0;
+
+  for (const { path, file } of attachmentEntries) {
+    const label = isPdfFile(path) ? 'PDF' : 'OCR';
+    try {
+      setIngestionStatus(`${label}: ${path} (starting...)`);
+      log(`Starting client-side ${label} extraction for "${path}"...`, 'engine');
+
+      const result = isPdfFile(path)
+        ? await extractPdfContent(file, {
+            onProgress: (p) => setIngestionStatus(`PDF: ${path} (${p.progress}%)`)
+          })
+        : await extractImageOcr(file, {
+            onProgress: (p) => setIngestionStatus(`OCR: ${path} (${p.progress}%)`)
+          });
+
+      const cleanText = state.options.sanitize ? sanitizeSecrets(result.text) : result.text;
+      const entry = {
+        path,
+        size: file.size || cleanText.length,
+        rawContent: cleanText,
+        optimizedContent: cleanText,
+        mode: 'full',
+        isDuplicateOf: null,
+        isAttachment: true,
+        attachmentMeta: {
+          sourceType: result.sourceType,
+          confidence: result.confidence,
+          pages: result.pages,
+          ocrFallbackPages: result.ocrFallbackPages
+        },
+        tokens: estimateTokensSync(cleanText),
+        selected: true
+      };
+
+      state.files.set(path, entry);
+      added++;
+      const metaNote = result.confidence !== undefined
+        ? `${result.confidence}% confidence`
+        : `${result.pages} page(s)`;
+      log(`Extracted ${entry.tokens.toLocaleString()} tokens from "${path}" (${metaNote})`, 'success');
+    } catch (err) {
+      log(`${label} extraction failed for "${path}": ${err.message}`, 'error');
+      showToast(`Failed to extract ${path}: ${err.message}`, 'error');
+    }
+  }
+
+  setIngestionStatus(null);
+  if (added > 0) {
+    if (selectionArea) selectionArea.classList.remove('hidden');
+    showLoadedBanner(true);
+    renderFileList();
+    renderFolderPills();
+    updateBudgetDashboard();
+    showToast(`Added ${added} extracted attachment${added === 1 ? '' : 's'} (OCR/PDF)`, 'success');
+  }
+}
+
+/**
+ * Fetches a public GitHub repository directly in the browser
+ */
+async function handleFetchGitHub(urlOverride) {
+  const inputVal = (urlOverride || (githubUrlInput ? githubUrlInput.value : '')).trim();
+  if (!inputVal) {
+    showToast('Paste a GitHub repo URL (e.g. owner/repo)', 'warn');
+    return;
+  }
+  const parsed = parseGitHubUrl(inputVal);
+  if (!parsed) {
+    showToast('Invalid GitHub URL. Use https://github.com/owner/repo', 'error');
+    return;
+  }
+
+  try {
+    if (btnFetchGitHub) btnFetchGitHub.disabled = true;
+    setIngestionStatus(`Fetching ${parsed.owner}/${parsed.repo} tree...`);
+    log(`Fetching GitHub repo ${parsed.owner}/${parsed.repo}...`, 'engine');
+
+    const { repoName, branch, files } = await fetchGitHubRepo(inputVal, {
+      shouldIgnorePath: shouldIgnoreRemotePath,
+      onProgress: ({ completed, total }) => {
+        setIngestionStatus(`GitHub: ${completed}/${total} files`);
+      }
+    });
+
+    setIngestionStatus(null);
+    log(`Fetched ${files.length} files from ${repoName} (${branch})`, 'success');
+    await ingestVirtualFiles(files, repoName);
+  } catch (err) {
+    setIngestionStatus(null);
+    log(`GitHub fetch failed: ${err.message}`, 'error');
+    showToast(err.message, 'error');
+  } finally {
+    if (btnFetchGitHub) btnFetchGitHub.disabled = false;
+  }
+}
+
+/**
+ * Runs 1-Click Auto-Fit Optimizer to fit workspace within state.targetBudgetTokens
+ */
+function handleAutoFitBudget() {
+  if (state.files.size === 0) return;
+
+  const beforeTokens = state.totalTokens;
+  const filesForBudgeter = Array.from(state.files.values()).map((e) => {
+    const base = state.options.sanitize ? sanitizeSecrets(e.rawContent || '') : (e.rawContent || '');
+    const tokensFull = e.isDuplicateOf ? 5 : estimateTokensSync(base);
+    const tokensMin = e.isDuplicateOf ? 5 : (e.isAttachment ? tokensFull : estimateTokensSync(optimizeContent(base, e.path, 'compressed', { preserveDocstrings: state.options.preserveDocstrings })));
+    const tokensSkel = e.isDuplicateOf ? 5 : (e.isAttachment ? tokensFull : estimateTokensSync(optimizeContent(base, e.path, 'skeleton', { preserveDocstrings: state.options.preserveDocstrings })));
+    return {
+      path: e.path,
+      selected: e.selected,
+      pinned: Boolean(e.pinned),
+      mode: e.mode,
+      isAttachment: Boolean(e.isAttachment),
+      inDiff: Boolean(e.inDiff),
+      tokens: e.tokens,
+      tokensFull,
+      tokensMin,
+      tokensSkel,
+      tokensDup: 5
+    };
+  });
+
+  const result = autoFitToBudget(filesForBudgeter, {
+    targetTokens: state.targetBudgetTokens,
+    overheadTokens: state.overheadTokens,
+    dependencyGraph: state.dependencyGraph,
+    allowDeselect: false
+  });
+
+  const modeReverseMap = { Full: 'full', Min: 'compressed', Skel: 'skeleton', Dup: 'duplicate' };
+  for (const [path, action] of result.plan.entries()) {
+    const entry = state.files.get(path);
+    if (!entry) continue;
+    entry.mode = modeReverseMap[action.mode] || entry.mode;
+    entry.selected = action.selected;
+    processFileEntry(entry);
+  }
+
+  renderFileList();
+  renderFolderPills();
+  updateBudgetDashboard();
+
+  const saved = Math.max(0, beforeTokens - state.totalTokens);
+  const msg = result.fitsBudget
+    ? `Auto-shrink saved ${saved.toLocaleString()} tokens (${result.downgradedCount} files optimized)`
+    : `Optimized ${result.downgradedCount} files (saved ${saved.toLocaleString()} tok), still above target — try unlocking files or Split Parts.`;
+  log(msg, result.fitsBudget ? 'success' : 'warn');
+  showToast(msg, result.fitsBudget ? 'success' : 'warn');
+  runWorkerBatchTokenization();
+}
+
+/**
+ * Applies Blast-Radius Dependency Focus around a seed file path
+ */
+function applyBlastRadiusFocus(seedPath, hops = 1) {
+  if (!state.focusSnapshot) {
+    state.focusSnapshot = new Map(
+      Array.from(state.files.values()).map((e) => [e.path, { selected: e.selected, mode: e.mode }])
+    );
+  }
+
+  const radiusSet = computeBlastRadius(seedPath, state.dependencyGraph, hops);
+  const directSet = hops > 1 ? computeBlastRadius(seedPath, state.dependencyGraph, 1) : radiusSet;
+
+  for (const entry of state.files.values()) {
+    if (entry.path === seedPath) {
+      entry.selected = true;
+      entry.mode = 'full';
+    } else if (radiusSet.has(entry.path)) {
+      entry.selected = true;
+      if (!entry.isDuplicateOf) {
+        entry.mode = directSet.has(entry.path) ? 'compressed' : 'skeleton';
+      }
+    } else if (entry.isAttachment || entry.pinned) {
+      entry.selected = true;
+    } else {
+      entry.selected = false;
+    }
+    processFileEntry(entry);
+  }
+
+  if (btnResetFocus) btnResetFocus.classList.remove('hidden');
+  renderFileList();
+  renderFolderPills();
+  updateBudgetDashboard();
+  showToast(`Focused ${radiusSet.size} files (${hops}-hop blast radius around ${seedPath.split('/').pop()})`, 'info');
+}
+
+function resetFocusMode() {
+  if (!state.focusSnapshot) return;
+  for (const [path, prev] of state.focusSnapshot.entries()) {
+    const entry = state.files.get(path);
+    if (!entry) continue;
+    entry.selected = prev.selected;
+    entry.mode = prev.mode;
+    processFileEntry(entry);
+  }
+  state.focusSnapshot = null;
+  if (btnResetFocus) btnResetFocus.classList.add('hidden');
+  renderFileList();
+  renderFolderPills();
+  updateBudgetDashboard();
+  showToast('Restored full file selection', 'info');
+}
+
+/**
+ * Renders Multi-Part Copy Bar when context exceeds 120k chars or Split Parts is triggered
+ */
+function renderChunkCopyBar(forceShow = false) {
+  if (!chunkCopyBar || !chunkButtonsWrap || !chunkCopyLabel) return;
+  const payload = generateContextPayload();
+  if (!payload) return;
+
+  const shouldSplit = forceShow || payload.content.length > 120000;
+  if (!shouldSplit) {
+    chunkCopyBar.classList.add('hidden');
+    state.chunks = [];
+    return;
+  }
+
+  state.chunks = splitContextIntoChunks(payload.content, 120000);
+  state.copiedChunks.clear();
+  chunkCopyLabel.textContent = `Multi-Part Context Ready (${state.chunks.length} parts • ${formatBytes(payload.content.length)}):`;
+  chunkButtonsWrap.innerHTML = '';
+
+  state.chunks.forEach((chunk) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'px-3.5 py-2 rounded-xl border border-sand-300 bg-sand-50 hover:bg-white text-charcoal-800 text-xs font-mono font-bold transition-all active:scale-95';
+    btn.textContent = `Part ${chunk.index}/${chunk.total} (${Math.round(chunk.chars / 1000)}k chars)`;
+    btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(chunk.content);
+        state.copiedChunks.add(chunk.index);
+        btn.className = 'px-3.5 py-2 rounded-xl border border-emeraldMint-border bg-emeraldMint-bg text-emerald-800 text-xs font-mono font-bold transition-all';
+        btn.textContent = `✓ Part ${chunk.index}/${chunk.total} Copied`;
+        showToast(`Copied Part ${chunk.index}/${chunk.total} to clipboard`, 'success');
+      } catch (err) {
+        showToast(`Clipboard error: ${err.message}`, 'error');
+      }
+    });
+    chunkButtonsWrap.appendChild(btn);
+  });
+
+  chunkCopyBar.classList.remove('hidden');
+  if (forceShow) {
+    chunkCopyBar.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    showToast(`Split context into ${state.chunks.length} copyable parts`, 'info');
+  }
 }
 
 /**
@@ -1289,7 +2078,9 @@ function generateContextPayload() {
     mode: e.mode,
     tokens: e.tokens,
     isDuplicateOf: e.isDuplicateOf,
-    duplicateOf: e.isDuplicateOf
+    duplicateOf: e.isDuplicateOf,
+    isAttachment: Boolean(e.isAttachment),
+    attachmentMeta: e.attachmentMeta || null
   }));
 
   if (format === 'text') {
@@ -1315,7 +2106,8 @@ function generateContextPayload() {
       userInstructions,
       userPrompt,
       files: filesPayload,
-      manifestMap: state.manifestMap
+      manifestMap: state.manifestMap,
+      recentDiff: state.recentDiff
     }),
     fileName: `${state.folderName}_context.xml`,
     mimeType: 'application/xml'
@@ -1473,24 +2265,43 @@ function initEvents() {
 
       log(`Ingestion initiated via drag-and-drop...`, 'engine');
       try {
-        const { rootFolderName, filesMap, gitignoreContent } = await scanFileSystemEntries(
+        const { rootFolderName, filesMap, attachmentFilesMap, zipFiles, gitignoreContent } = await scanFileSystemEntries(
           items,
           (evt) => {
             if (evt.type === 'sink_purged') log(`Purged zero-value sink: ${evt.path}`, 'filter');
             if (evt.type === 'gitignore_ignored') log(`Ignored via .gitignore: ${evt.path}`, 'filter');
             if (evt.type === 'oversized') log(`Skipped >2MB file: ${evt.path}`, 'warn');
+            if (evt.type === 'attachment_found') log(`Queued attachment for OCR/PDF: ${evt.path}`, 'engine');
+            if (evt.type === 'zip_found') log(`Detected .zip archive: ${evt.path}`, 'engine');
           }
         );
 
-        if (filesMap.size === 0) {
+        // Handle dropped .zip archive
+        if (zipFiles && zipFiles.length > 0 && filesMap.size === 0) {
+          const zipFile = zipFiles[0];
+          setIngestionStatus(`Unzipping ${zipFile.name}...`);
+          const extracted = await extractZipArchive(zipFile, {
+            shouldIgnorePath: shouldIgnoreRemotePath,
+            onProgress: (p) => setIngestionStatus(`Unzipping ${zipFile.name} (${p.progress}%)`)
+          });
+          setIngestionStatus(null);
+          await ingestVirtualFiles(extracted, zipFile.name.replace(/\.zip$/i, ''));
+        } else if (filesMap.size > 0) {
+          await processScannedFiles(filesMap, rootFolderName, gitignoreContent);
+        } else if (!attachmentFilesMap || attachmentFilesMap.size === 0) {
           log(`No eligible code files found.`, 'warn');
-          alert('No valid code files found in the dropped folder.');
+          showToast('No valid code, ZIP, image, or PDF files found.', 'warn');
           return;
         }
 
-        await processScannedFiles(filesMap, rootFolderName, gitignoreContent);
+        if (attachmentFilesMap && attachmentFilesMap.size > 0) {
+          const attEntries = Array.from(attachmentFilesMap.entries()).map(([path, file]) => ({ path, file }));
+          await ingestAttachmentFiles(attEntries);
+        }
       } catch (err) {
+        setIngestionStatus(null);
         log(`Scan failed: ${err.message}`, 'error');
+        showToast(`Scan failed: ${err.message}`, 'error');
       }
     });
 
@@ -1507,7 +2318,7 @@ function initEvents() {
 
       log(`Folder selected via browser picker...`, 'engine');
       try {
-        const { rootFolderName, filesMap, gitignoreContent } = await scanFileList(
+        const { rootFolderName, filesMap, attachmentFilesMap, gitignoreContent } = await scanFileList(
           files,
           (evt) => {
             if (evt.type === 'sink_purged') log(`Purged zero-value sink: ${evt.path}`, 'filter');
@@ -1516,13 +2327,19 @@ function initEvents() {
           }
         );
 
-        if (filesMap.size === 0) {
+        if (filesMap.size === 0 && (!attachmentFilesMap || attachmentFilesMap.size === 0)) {
           log(`No eligible code files found.`, 'warn');
-          alert('No valid code files found.');
+          showToast('No valid code files found.', 'warn');
           return;
         }
 
-        await processScannedFiles(filesMap, rootFolderName, gitignoreContent);
+        if (filesMap.size > 0) {
+          await processScannedFiles(filesMap, rootFolderName, gitignoreContent);
+        }
+        if (attachmentFilesMap && attachmentFilesMap.size > 0) {
+          const attEntries = Array.from(attachmentFilesMap.entries()).map(([path, file]) => ({ path, file }));
+          await ingestAttachmentFiles(attEntries);
+        }
       } catch (err) {
         log(`Scan failed: ${err.message}`, 'error');
       } finally {
@@ -1538,6 +2355,311 @@ function initEvents() {
       if (folderInput) folderInput.click();
     });
   }
+
+  // v3.0 Add Image / PDF / ZIP button
+  if (btnAddAttachment && attachmentInput) {
+    btnAddAttachment.addEventListener('click', (e) => {
+      e.stopPropagation();
+      attachmentInput.click();
+    });
+    attachmentInput.addEventListener('change', async (e) => {
+      const picked = Array.from(e.target.files || []);
+      attachmentInput.value = '';
+      if (picked.length === 0) return;
+
+      const zips = picked.filter((f) => f.name.toLowerCase().endsWith('.zip'));
+      const ocrFiles = picked.filter((f) => isOcrSupportedFile(f.name));
+
+      for (const zf of zips) {
+        try {
+          setIngestionStatus(`Unzipping ${zf.name}...`);
+          const extracted = await extractZipArchive(zf, {
+            shouldIgnorePath: shouldIgnoreRemotePath,
+            onProgress: (p) => setIngestionStatus(`Unzipping ${zf.name} (${p.progress}%)`)
+          });
+          setIngestionStatus(null);
+          await ingestVirtualFiles(extracted, zf.name.replace(/\.zip$/i, ''));
+        } catch (err) {
+          setIngestionStatus(null);
+          showToast(`Failed to extract ${zf.name}: ${err.message}`, 'error');
+        }
+      }
+
+      if (ocrFiles.length > 0) {
+        await ingestAttachmentFiles(ocrFiles.map((f) => ({ path: `attachments/${f.name}`, file: f })));
+      }
+    });
+  }
+
+  // v3.0 GitHub Fetch Bar (stop click propagation so dropzone picker doesn't fire)
+  if (githubFetchBar) {
+    githubFetchBar.addEventListener('click', (e) => e.stopPropagation());
+  }
+  if (btnFetchGitHub) {
+    btnFetchGitHub.addEventListener('click', (e) => {
+      e.stopPropagation();
+      handleFetchGitHub();
+    });
+  }
+  if (githubUrlInput) {
+    githubUrlInput.addEventListener('click', (e) => e.stopPropagation());
+    githubUrlInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        handleFetchGitHub();
+      }
+    });
+  }
+
+  // v3.0 Budget Preset Pills & Auto-Fit CTA
+  if (budgetPresetPills) {
+    budgetPresetPills.querySelectorAll('.budget-preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tokens = parseInt(btn.getAttribute('data-budget-tokens'), 10);
+        if (!Number.isFinite(tokens)) return;
+        state.targetBudgetTokens = tokens;
+        budgetPresetPills.querySelectorAll('.budget-preset-btn').forEach((b) => {
+          const isActive = b === btn;
+          b.className = isActive
+            ? 'budget-preset-btn active-budget px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-white text-teal-700 shadow-sm border border-teal-200 transition-all'
+            : 'budget-preset-btn px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold text-charcoal-700 hover:bg-white transition-all';
+        });
+        showToast(`Target budget set to ${tokens.toLocaleString()} tokens`, 'info');
+      });
+    });
+  }
+  if (btnAutoFitBudget) {
+    btnAutoFitBudget.addEventListener('click', handleAutoFitBudget);
+  }
+  if (btnResetFocus) {
+    btnResetFocus.addEventListener('click', resetFocusMode);
+  }
+  if (btnSplitParts) {
+    btnSplitParts.addEventListener('click', () => renderChunkCopyBar(true));
+  }
+
+  // v3.0 Git Diff / Patch Helpers & Modal
+  function applyGitDiffText(rawText) {
+    const parsed = parseUnifiedDiff(rawText);
+    if (!parsed.raw) {
+      clearGitDiff();
+      return;
+    }
+    state.recentDiff = parsed;
+    const matched = matchDiffFilesToWorkspace(parsed.files, Array.from(state.files.values()));
+    for (const entry of state.files.values()) {
+      entry.inDiff = matched.has(entry.path);
+    }
+    if (diffActiveDot) diffActiveDot.classList.remove('hidden');
+    if (diffStatsLabel) {
+      diffStatsLabel.textContent = `${parsed.files.length} changed file(s) • +${parsed.additions} / -${parsed.deletions} lines • ${matched.size} matched in workspace`;
+    }
+    renderFileList();
+    showToast(`Applied diff: ${matched.size}/${parsed.files.length} files matched (+${parsed.additions} / -${parsed.deletions})`, 'success');
+  }
+
+  function clearGitDiff() {
+    state.recentDiff = null;
+    for (const entry of state.files.values()) {
+      entry.inDiff = false;
+    }
+    if (diffActiveDot) diffActiveDot.classList.add('hidden');
+    if (diffInputTextarea) diffInputTextarea.value = '';
+    if (diffStatsLabel) diffStatsLabel.textContent = '';
+    renderFileList();
+    showToast('Cleared active git diff', 'info');
+  }
+
+  function applyDiffFocusMode() {
+    if (!state.recentDiff) {
+      showToast('Paste and apply a git diff first', 'warn');
+      return;
+    }
+    const diffPaths = Array.from(state.files.values()).filter((e) => e.inDiff).map((e) => e.path);
+    if (diffPaths.length === 0) {
+      showToast('No diff files matched loaded workspace files', 'warn');
+      return;
+    }
+    if (!state.focusSnapshot) {
+      state.focusSnapshot = new Map(
+        Array.from(state.files.values()).map((e) => [e.path, { selected: e.selected, mode: e.mode }])
+      );
+    }
+    const deps = computeBlastRadius(diffPaths, state.dependencyGraph, 1);
+    for (const entry of state.files.values()) {
+      if (entry.inDiff) {
+        entry.selected = true;
+        entry.mode = 'full';
+        entry.pinned = true;
+      } else if (deps.has(entry.path)) {
+        entry.selected = true;
+        if (!entry.isDuplicateOf) entry.mode = 'skeleton';
+      } else if (entry.isAttachment) {
+        entry.selected = true;
+      } else {
+        entry.selected = false;
+      }
+      processFileEntry(entry);
+    }
+    if (btnResetFocus) btnResetFocus.classList.remove('hidden');
+    if (diffModal) diffModal.classList.add('hidden');
+    renderFileList();
+    renderFolderPills();
+    updateBudgetDashboard();
+    showToast(`Diff Focus Mode active: ${diffPaths.length} pinned + ${deps.size - diffPaths.length} 1-hop deps`, 'success');
+  }
+
+  if (btnOpenDiffModal && diffModal) {
+    btnOpenDiffModal.addEventListener('click', () => diffModal.classList.remove('hidden'));
+  }
+  if (closeDiffModalBtn && diffModal) {
+    closeDiffModalBtn.addEventListener('click', () => diffModal.classList.add('hidden'));
+  }
+  if (diffModal) {
+    diffModal.addEventListener('click', (e) => {
+      if (e.target === diffModal) diffModal.classList.add('hidden');
+    });
+  }
+  if (btnApplyDiff && diffInputTextarea) {
+    btnApplyDiff.addEventListener('click', () => {
+      applyGitDiffText(diffInputTextarea.value);
+      if (diffModal) diffModal.classList.add('hidden');
+    });
+  }
+  if (btnClearDiff) btnClearDiff.addEventListener('click', clearGitDiff);
+  if (btnDiffFocusMode) btnDiffFocusMode.addEventListener('click', applyDiffFocusMode);
+
+  // v3.0 Command Palette (Cmd+K / Ctrl+K)
+  function openCmdPalette() {
+    if (!cmdPaletteModal || !cmdPaletteInput) return;
+    cmdPaletteModal.classList.remove('hidden');
+    cmdPaletteInput.value = '';
+    renderCmdPaletteResults('');
+    setTimeout(() => cmdPaletteInput.focus(), 20);
+  }
+
+  function closeCmdPalette() {
+    if (cmdPaletteModal) cmdPaletteModal.classList.add('hidden');
+  }
+
+  function renderCmdPaletteResults(query = '') {
+    if (!cmdPaletteResults) return;
+    const q = query.trim().toLowerCase();
+
+    const quickActions = [
+      { label: '⚡ Auto-Fit Budget', sub: `Optimize to ${state.targetBudgetTokens.toLocaleString()} tokens`, run: handleAutoFitBudget },
+      { label: '📋 Copy Context', sub: 'Copy assembled XML/text to clipboard', run: copyContextToClipboard },
+      { label: '🧩 Split Multi-Part Context', sub: 'Chunk output into copyable parts', run: () => renderChunkCopyBar(true) },
+      { label: '± Open Git Diff / Patch', sub: 'Paste a unified git diff', run: () => diffModal?.classList.remove('hidden') },
+      { label: '📎 Add Image / PDF / ZIP', sub: 'Client-side OCR, PDF, or archive', run: () => attachmentInput?.click() },
+      { label: '🌐 Focus GitHub URL Input', sub: 'Fetch a public GitHub repo', run: () => githubUrlInput?.focus() },
+      { label: '🗑 Clear Workspace', sub: 'Reset loaded files', run: resetState }
+    ];
+
+    const fileItems = Array.from(state.files.values()).slice(0, 100).map((entry) => ({
+      label: entry.path,
+      sub: `${entry.mode.toUpperCase()} • ~${(entry.tokens || 0).toLocaleString()} tok (click to toggle)`,
+      run: () => {
+        entry.selected = !entry.selected;
+        renderFileList();
+        renderFolderPills();
+        updateBudgetDashboard();
+      }
+    }));
+
+    const presetItems = PROMPT_LIBRARY.slice(0, 54).map((p) => ({
+      label: `Prompt: ${p.title}`,
+      sub: p.category,
+      run: () => {
+        state.promptLibrary.selectedCategory = p.category;
+        state.promptLibrary.selectedPromptId = p.id;
+        renderPromptCategories();
+        renderSubCategoryPrompts();
+      }
+    }));
+
+    const combined = [...quickActions, ...fileItems, ...presetItems]
+      .filter((item) => !q || `${item.label} ${item.sub}`.toLowerCase().includes(q))
+      .slice(0, 18);
+
+    cmdPaletteResults.innerHTML = '';
+    if (combined.length === 0) {
+      cmdPaletteResults.innerHTML = '<div class="p-4 text-center text-xs font-mono text-charcoal-400">No matching files, actions, or prompts.</div>';
+      return;
+    }
+
+    combined.forEach((item) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'w-full text-left px-3.5 py-2.5 rounded-xl hover:bg-sand-100 flex items-center justify-between gap-3 transition-colors';
+      btn.innerHTML = `<span class="font-mono text-xs font-semibold text-charcoal-900 truncate">${item.label.replace(/</g, '&lt;')}</span><span class="font-mono text-[10px] text-charcoal-500 shrink-0">${item.sub.replace(/</g, '&lt;')}</span>`;
+      btn.addEventListener('click', () => {
+        closeCmdPalette();
+        item.run();
+      });
+      cmdPaletteResults.appendChild(btn);
+    });
+  }
+
+  if (btnOpenCmdPalette) btnOpenCmdPalette.addEventListener('click', openCmdPalette);
+  if (closeCmdPaletteBtn) closeCmdPaletteBtn.addEventListener('click', closeCmdPalette);
+  if (cmdPaletteModal) {
+    cmdPaletteModal.addEventListener('click', (e) => {
+      if (e.target === cmdPaletteModal) closeCmdPalette();
+    });
+  }
+  if (cmdPaletteInput) {
+    cmdPaletteInput.addEventListener('input', (e) => renderCmdPaletteResults(e.target.value));
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (cmdPaletteModal?.classList.contains('hidden')) openCmdPalette();
+      else closeCmdPalette();
+    } else if (e.key === 'Escape') {
+      closeCmdPalette();
+      diffModal?.classList.add('hidden');
+    }
+  });
+
+  // v3.0 Global Smart Paste Listener (Screenshots OCR, GitHub URLs, Git Diffs)
+  document.addEventListener('paste', async (e) => {
+    const items = Array.from(e.clipboardData?.items || []);
+    const imgItem = items.find((it) => it.type && it.type.startsWith('image/'));
+    if (imgItem) {
+      e.preventDefault();
+      const blob = imgItem.getAsFile();
+      if (!blob) return;
+      const now = new Date();
+      const hhmmss = [now.getHours(), now.getMinutes(), now.getSeconds()]
+        .map((n) => String(n).padStart(2, '0')).join('');
+      const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+      const virtualPath = `attachments/pasted-screenshot-${hhmmss}.${ext}`;
+      await ingestAttachmentFiles([{ path: virtualPath, file: blob }]);
+      return;
+    }
+
+    // Ignore text pastes when user is typing inside an input/textarea
+    const tag = (document.activeElement?.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || document.activeElement?.isContentEditable) return;
+
+    const pastedText = e.clipboardData?.getData('text/plain')?.trim() || '';
+    if (!pastedText) return;
+
+    if (pastedText.startsWith('diff --git ')) {
+      if (diffInputTextarea) diffInputTextarea.value = pastedText;
+      applyGitDiffText(pastedText);
+      return;
+    }
+
+    if (/^https?:\/\/(?:www\.)?github\.com\/[^/\s]+\/[^/\s]+/i.test(pastedText)) {
+      if (githubUrlInput) githubUrlInput.value = pastedText;
+      handleFetchGitHub(pastedText);
+      return;
+    }
+  });
 
   // File Search input
   if (searchInput) {
@@ -1835,9 +2957,156 @@ function initEvents() {
     });
   }
 
-  // Initial render of PromptShelf Studio
+  // Initial render of PromptShelf Studio (keep default clean unless user chooses a goal)
   renderPromptCategories();
   renderSubCategoryPrompts();
+  if (customStart) customStart.value = '';
+  if (customEnd) customEnd.value = '';
+  updateBudgetDashboard();
+
+  // v3.0 UX: Demo, Banner, Reset, Output Settings Badge
+  if (btnLoadDemo) btnLoadDemo.addEventListener('click', loadDemoWorkspace);
+  if (btnLoadDemoHero) btnLoadDemoHero.addEventListener('click', (e) => {
+    e.stopPropagation();
+    loadDemoWorkspace();
+  });
+  if (btnToggleDropzone && dropZoneSection) {
+    btnToggleDropzone.addEventListener('click', () => {
+      dropZoneSection.classList.toggle('hidden');
+      if (!dropZoneSection.classList.contains('hidden')) {
+        dropZoneSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    });
+  }
+  if (btnBannerReset) btnBannerReset.addEventListener('click', resetState);
+  if (btnClearWorkspace) btnClearWorkspace.addEventListener('click', resetState);
+
+  // Highlight active optimization preset card
+  const presetCards = [bulkFullBtn, bulkCompressedBtn, bulkSkeletonBtn].filter(Boolean);
+  presetCards.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      presetCards.forEach((b) => b.classList.remove('active-preset-card'));
+      btn.classList.add('active-preset-card');
+    });
+  });
+
+  // v3.0 UX: 5 Instant Goal Chips
+  if (quickGoalGrid) {
+    quickGoalGrid.querySelectorAll('[data-goal]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const goalId = chip.getAttribute('data-goal');
+        quickGoalGrid.querySelectorAll('[data-goal]').forEach((c) => c.classList.remove('active-goal'));
+        chip.classList.add('active-goal');
+
+        if (goalId === 'no-prompt') {
+          if (customStart) customStart.value = '';
+          if (customEnd) customEnd.value = quickTaskInput?.value || '';
+          updateBudgetDashboard();
+          showToast('Code Only — clean package with no extra system prompt', 'info');
+          return;
+        }
+
+        const promptObj = getLibraryPromptById(goalId, state.promptLibrary.customPrompts);
+        if (promptObj) {
+          state.promptLibrary.selectedCategory = promptObj.category || 'all';
+          state.promptLibrary.selectedPromptId = promptObj.id;
+          state.promptLibrary.placeholderValues = {};
+          renderPromptCategories();
+          renderSubCategoryPrompts();
+          // Preserve user's quick question if typed
+          if (quickTaskInput && quickTaskInput.value.trim() && customEnd) {
+            customEnd.value = `${customEnd.value}\n\n${quickTaskInput.value.trim()}`.trim();
+          }
+          updateBudgetDashboard();
+          showToast(`Applied goal: ${promptObj.title}`, 'success');
+        }
+      });
+    });
+  }
+
+  // v3.0 UX: Quick Question live-sync to Suffix (customEnd)
+  if (quickTaskInput) {
+    quickTaskInput.addEventListener('input', (e) => {
+      if (customEnd) {
+        customEnd.value = e.target.value;
+        updateBudgetDashboard();
+      }
+    });
+  }
+
+  // v3.0 UX: Collapsible Full PromptShelf Studio
+  if (btnTogglePromptStudio && promptStudioBody) {
+    btnTogglePromptStudio.addEventListener('click', () => {
+      const hidden = promptStudioBody.classList.toggle('hidden');
+      if (promptStudioChevron) promptStudioChevron.textContent = hidden ? '▾' : '▴';
+    });
+  }
+
+  // v3.0 UX: Floating Bottom Action Pill Dock
+  if (dockPreviewBtn) dockPreviewBtn.addEventListener('click', openFullOutputPreview);
+  if (dockDownloadBtn) dockDownloadBtn.addEventListener('click', downloadContextFile);
+  if (dockCopyBtn) dockCopyBtn.addEventListener('click', copyContextToClipboard);
+  if (previewCopyBtn) {
+    previewCopyBtn.addEventListener('click', async () => {
+      try {
+        const text = state.activePreviewFile
+          ? (state.activePreviewFile.optimizedContent || state.activePreviewFile.rawContent || '')
+          : (generateContextPayload()?.content || '');
+        if (!text) return;
+        await navigator.clipboard.writeText(text);
+        showToast('Copied preview content to clipboard', 'success');
+      } catch (err) {
+        showToast(`Clipboard error: ${err.message}`, 'error');
+      }
+    });
+  }
+
+  // v3.0 UX: Global Drag-and-Drop Overlay (works anywhere on page)
+  let globalDragDepth = 0;
+  window.addEventListener('dragenter', (e) => {
+    if (!e.dataTransfer?.types?.includes('Files')) return;
+    globalDragDepth++;
+    if (globalDropOverlay) globalDropOverlay.classList.remove('hidden');
+  });
+  window.addEventListener('dragleave', (e) => {
+    if (!e.dataTransfer?.types?.includes('Files')) return;
+    globalDragDepth = Math.max(0, globalDragDepth - 1);
+    if (globalDragDepth === 0 && globalDropOverlay) globalDropOverlay.classList.add('hidden');
+  });
+  window.addEventListener('dragover', (e) => {
+    if (e.dataTransfer?.types?.includes('Files')) e.preventDefault();
+  });
+  window.addEventListener('drop', async (e) => {
+    globalDragDepth = 0;
+    if (globalDropOverlay) globalDropOverlay.classList.add('hidden');
+    if (dropZone && dropZone.contains(e.target)) return; // already handled by dropZone listener
+    if (!e.dataTransfer?.items || e.dataTransfer.items.length === 0) return;
+    e.preventDefault();
+    try {
+      const { rootFolderName, filesMap, attachmentFilesMap, zipFiles, gitignoreContent } = await scanFileSystemEntries(
+        e.dataTransfer.items,
+        (evt) => {
+          if (evt.type === 'sink_purged') log(`Purged zero-value sink: ${evt.path}`, 'filter');
+          if (evt.type === 'gitignore_ignored') log(`Ignored via .gitignore: ${evt.path}`, 'filter');
+        }
+      );
+      if (zipFiles && zipFiles.length > 0 && filesMap.size === 0) {
+        const zf = zipFiles[0];
+        setIngestionStatus(`Unzipping ${zf.name}...`);
+        const extracted = await extractZipArchive(zf, { shouldIgnorePath: shouldIgnoreRemotePath });
+        setIngestionStatus(null);
+        await ingestVirtualFiles(extracted, zf.name.replace(/\.zip$/i, ''));
+      } else if (filesMap.size > 0) {
+        await processScannedFiles(filesMap, rootFolderName, gitignoreContent);
+      }
+      if (attachmentFilesMap && attachmentFilesMap.size > 0) {
+        await ingestAttachmentFiles(Array.from(attachmentFilesMap.entries()).map(([path, file]) => ({ path, file })));
+      }
+    } catch (err) {
+      setIngestionStatus(null);
+      showToast(`Drop failed: ${err.message}`, 'error');
+    }
+  });
 
   // Actions
   if (generateBtn) generateBtn.addEventListener('click', downloadContextFile);
